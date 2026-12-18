@@ -103,20 +103,38 @@ const canvasOk = await page.evaluate(() => {
   // compositor presentation between evaluates, which can make readPixels
   // report an empty canvas even though the scene rendered fine.
   if (typeof window.renderAtTime === 'function') window.renderAtTime(0);
-  const c = document.querySelector('canvas');
-  if (!c) return { ok: false, reason: 'No <canvas> element found' };
-  const gl = c.getContext('webgl2') || c.getContext('webgl');
-  if (!gl) return { ok: false, reason: 'WebGL context failed (check SwiftShader flags)' };
-  const px = new Uint8Array(4 * 40);
-  for (let i = 0; i < 40; i++) {
-    const x = Math.floor((c.width * ((i % 8) + 1)) / 9);
-    const y = Math.floor((c.height * (Math.floor(i / 8) + 1)) / 6);
-    gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px.subarray(i * 4, i * 4 + 4));
-  }
+  const canvases = Array.from(document.querySelectorAll('canvas'));
+  if (!canvases.length) return { ok: false, reason: 'No <canvas> element found' };
   const vals = [];
-  for (let i = 0; i < 40; i++) vals.push(px[i * 4] + px[i * 4 + 1] + px[i * 4 + 2]);
+  let mode = 'none';
+  for (const c of canvases) {
+    const gl = c.getContext('webgl2') || c.getContext('webgl');
+    if (gl) {
+      mode = 'webgl';
+      const px = new Uint8Array(4);
+      for (let i = 0; i < 40; i++) {
+        const x = Math.floor((c.width * ((i % 8) + 1)) / 9);
+        const y = Math.floor((c.height * (Math.floor(i / 8) + 1)) / 6);
+        gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        vals.push(px[0] + px[1] + px[2]);
+      }
+      break;
+    }
+    const ctx2d = c.getContext('2d');
+    if (ctx2d) {
+      mode = '2d';
+      for (let i = 0; i < 40; i++) {
+        const x = Math.floor((c.width * ((i % 8) + 1)) / 9);
+        const y = Math.floor((c.height * (Math.floor(i / 8) + 1)) / 6);
+        const d = ctx2d.getImageData(x, y, 1, 1).data;
+        vals.push(d[0] + d[1] + d[2]);
+      }
+      break;
+    }
+  }
+  if (!vals.length) return { ok: false, reason: 'Neither WebGL nor 2D context available on <canvas>' };
   const spread = Math.max(...vals) - Math.min(...vals);
-  return { ok: spread > 10 || Math.max(...vals) > 90, spread, maxSum: Math.max(...vals) };
+  return { ok: spread > 10 || Math.max(...vals) > 90, mode, spread, maxSum: Math.max(...vals) };
 });
 if (!canvasOk.ok || pageErrors.length > 0) {
   await browser.close();

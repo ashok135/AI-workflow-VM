@@ -17,6 +17,8 @@ metadata:
 - A growing/stable file is not evidence of completion. Only report stages observed in logs. Final status is accepted after the supervised worker exits and deliverables validate. No publication is implied by render completion.
 
 
+
+
 # Video Editor Flow (`video-editor-flow`)
 
 Entry orchestrator for **VM2 (`bold-maple-7380`)**. Strictly scoped to **scriptwriting, `1280x720` thumbnail creation (`agy-thumbnail-studio`), and video editing/rendering**. **`viral-16-styles` is the sole video rendering standard on VM2.**
@@ -39,8 +41,8 @@ Entry orchestrator for **VM2 (`bold-maple-7380`)**. Strictly scoped to **scriptw
    - **Other Styles (`2–4`, `6–16`):** Follow `viral-16-styles/SKILL.md` with `render_router.py --mode web3d --fps 24` (or `--mode blender --queue-timeout 90`).
 3. **Execution Flow (`agy` Codegen + Thumbnail -> `render_router.py`)**:
    - **MANDATORY `agy` QUOTA GATE (STOP & ASK ASHOK):** Before generating ANY video or thumbnail, run `/data/home/.local/bin/agy usage`. If quota is `0%` OR `run_agy_video.sh` / `run_agy_thumbnail.sh` exits `10` (`AGY_FALLBACK_REQUIRED`), **STOP IMMEDIATELY — DO NOT generate the video or publish**. Write `status.json` with `state: "blocked_agy_quota"` so Oracle asks Ashok every time.
-   - **Step A (`agy` Codegen, <= 3 min):** Author/adapt `scene_full.html` (or Blender `.py`) via `/data/workspace/video-editor/run_agy_video.sh <job_dir> <prompt.md> [--swarm]`. Use `--swarm` (`@scene_architect` + `@camera_verifier`) for custom complex 3D builds when `agy usage` has remaining weekly quota (note: `/boost` requires a paid plan, whereas `/swarm` works on all plans). Never run long browser renders inside `agy`.
-   - **Step B (`agy` Thumbnail, `1280x720`):** Run `/data/workspace/video-editor/run_agy_thumbnail.sh <job_dir> <thumb_prompt.md> /data/workspace/jobs/<job_id>/output/<slug>_thumb.jpg --swarm` (omit `--swarm` if quota is tight). If `agy` hits quota/auth exhaustion (`exit 10`), STOP immediately (`status.json` `state: "blocked_agy_quota"`) and ask Ashok — NEVER fall back to NVIDIA or Flux.
+   - **Step A (`agy` Codegen, <= 3 min):** Author/adapt `scene_full.html` (or Blender `.py`) via `/data/workspace/video-editor/run_agy_video.sh <job_dir> <prompt.md> [--swarm]`. Do NOT pass `--swarm` by default (`--swarm` adds 10-20 min overhead); only pass `--swarm` if `brief.md` explicitly specifies `use_swarm: true`. Never run long browser renders inside `agy`.
+   - **Step B (`agy` Thumbnail, `1280x720`):** Run `/data/workspace/video-editor/run_agy_thumbnail.sh <job_dir> <thumb_prompt.md> /data/workspace/jobs/<job_id>/output/<slug>_thumb.jpg` (**single-shot by default, no `--swarm`**). If `agy` hits quota/auth exhaustion (`exit 10`), STOP immediately (`status.json` `state: "blocked_agy_quota"`) and ask Ashok — NEVER fall back to NVIDIA or Flux.
    - **Step C (`render_router.py`):**
      - `web3d`: `python3 -u /data/workspace/video-editor/render_router.py --mode web3d --input <work_dir> --out /data/workspace/jobs/<job_id>/output/<slug>.mp4 --fps 24`
      - `blender`: `python3 -u /data/workspace/video-editor/render_router.py --mode blender --input <scene.py> --out /data/workspace/jobs/<job_id>/output/<slug>.mp4 --queue-timeout 90`
