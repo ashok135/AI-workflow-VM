@@ -104,26 +104,30 @@ def _derive_task(vm_id: str, status: str, svc: str, logs: list, extra: list):
         return "24/7 Online · Waiting on @n8nashokbot", 0, ("ready" if svc == "active" else "degraded")
     if vm_id == "vm1":
         if logs and logs[0] != "IDLE":
-            return "Managing briefings, tasks & notes", 55, "working"
+            return "Getting details · Updating briefings & tasks", 55, "working"
         if extra:
             return f"Ready · {Path(extra[0]).name}", 0, "ready"
         return "Waiting for work · Personal Assistant Ready", 0, "ready"
     if vm_id == "vm2":
         if logs and logs[0] != "IDLE":
             if "render_router" in joined or "render.mjs" in joined:
-                return "Rendering viral-16-styles 3D frames", 65, "working"
+                return "Editing · Rendering 1080p frames", 65, "working"
             if "agy" in joined:
-                return "Antigravity scene / thumbnail boost", 45, "working"
+                return "Start generating script & visuals (agy)", 45, "working"
             if "ffmpeg" in joined:
-                return "Encoding MP4 + audio mix", 85, "working"
-            return "Video AI scripting & composing", 35, "working"
+                return "Editing · Encoding MP4 + audio mix", 85, "working"
+            return "Start generating video script & plan", 35, "working"
         mp4 = next((x for x in extra if x.endswith(".mp4")), None)
         if mp4:
             return f"Ready · {Path(mp4).parent.name}/{Path(mp4).name}", 0, "ready"
         return "Waiting for work · Video Editor Ready", 0, "ready"
     if vm_id == "vm3":
         if logs and logs[0] != "IDLE":
-            return "Managing YouTube pipeline", 60, "working"
+            if "youtube_upload" in joined:
+                return "Uploading to DeepMinute YouTube", 75, "working"
+            if "upload_to_drive" in joined or "sync_sheet" in joined:
+                return "Syncing Google Drive / Sheet", 65, "working"
+            return "Getting details · Researching topics", 55, "working"
         if extra:
             return f"Ready · {Path(extra[0]).name}", 0, "ready"
         return "Waiting for work · YouTube Manager Ready", 0, "ready"
