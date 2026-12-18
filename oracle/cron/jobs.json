@@ -1,0 +1,70 @@
+{
+  "jobs": [
+    {
+      "id": "51b7b125dce7",
+      "name": "daily-5am-3-videos",
+      "prompt": "Autonomous 5:00 AM IST Daily 3-Video Pipeline for DeepMinute (@deepminute-t6k). NEVER ask Ashok any questions, NEVER wait for preview/approval.\n\n1. Wake worker VMs from Oracle: `/home/opc/team/wake_vm.sh vm2` and `/home/opc/team/wake_vm.sh vm3`.\n2. Check `/data/home/.local/bin/agy usage` on VM2 (`nisha2001t@gmail.com`). If quota is `0%`, skip `agy` generation and mark affected jobs as `PENDING (agy quota 0%, resets <time>)` in the final report (NEVER use Flux).\n3. Check VM3 `/data/workspace/youtube-manager/context/content_tracker.csv` and pick **3 NEW topics**:\n   - **Short #1 (9:16 Vertical, 35-45s) \u2014 2.5D Style (`viral-16-styles` #5 Zelva Studio) | Voice A (`en-US-AndrewMultilingualNeural` `+8%` / Kokoro `am_michael`):** `agy` keyframes + 2.5D parallax + `1280x720` `agy` thumbnail.\n   - **Short #2 (9:16 Vertical, 35-45s) \u2014 2D / Rick's Style (`viral-16-styles` #1 Rick's Clips) | Voice B (`en-US-AvaMultilingualNeural` `+6%` / Kokoro `af_heart`):** 2D cartoon stickman in 3D room + lip-sync + `1280x720` `agy` thumbnail.\n   - **Long-Form #3 (16:9 Horizontal, 3-4 min, Small Kids):** Bright storybook animation (`#5 Zelva Studio` / `#15 Three D Series`), Voice C (en-US-AnaNeural +2% cheerful child/kid voice, offline fallback \u0007f_bella), cheerful music + SFX, 5s hook, mid-video questions, subscribe CTA. Submit to **Kaggle** (`kaggle_gpu_runner.py` / `render_router.py --aspect 16:9`); wait up to 25 minutes for Kaggle to render and pull back to VM2 (if still queued/running on Kaggle after 25m, mark it `PENDING on Kaggle` in the report).\n4. For every completed video: run `qc_verify_mp4(check_visual=True)`, pull to `/home/opc/videos/`, and **DIRECTLY upload to YouTube (`@deepminute-t6k`, `--privacy public`) via VM3** + sync Google Drive & Sheet (`upload_to_drive.py`, `sync_sheet.py`). Clean up finished VM2/VM3 job dirs.\n5. Send Ashok ONE final report on Telegram with:\n   - **Google Sheet:** <sheet URL>\n   - **Video 1 (Short 2.5D \u00b7 Voice A Andrew):** <YouTube link or PENDING reason>\n   - **Video 2 (Short 2D \u00b7 Voice B Ava):** <YouTube link or PENDING reason>\n   - **Video 3 (Kids Long-Form 16:9):** <YouTube link or PENDING reason>\n- **CREATOR RULE:** `agy` (`nisha2001t@gmail.com`) MUST write all scripts, video/3D scene code, keyframes, and thumbnails (single-shot `agy -p` for speed). NEVER let NVIDIA model write scripts or video code.",
+      "skills": [],
+      "skill": null,
+      "model": null,
+      "provider": null,
+      "base_url": null,
+      "script": null,
+      "no_agent": false,
+      "monitor_script": null,
+      "monitor_url": null,
+      "monitor_state": null,
+      "context_from": null,
+      "schedule": {
+        "kind": "cron",
+        "expr": "30 23 * * *",
+        "display": "every day at 5:00 AM IST (23:30 UTC)"
+      },
+      "schedule_display": "every day at 5:00 AM IST (23:30 UTC)",
+      "repeat": {
+        "times": null,
+        "completed": 4
+      },
+      "enabled": true,
+      "state": "scheduled",
+      "paused_at": null,
+      "paused_reason": null,
+      "created_at": "2026-12-15T04:44:01.775811+00:00",
+      "next_run_at": "2026-12-18T23:30:00+00:00",
+      "last_run_at": "2026-12-17T09:02:21.684125+00:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null,
+      "last_delivery_unverified": null,
+      "last_failure": {
+        "at": "2026-12-15T09:10:38.776760+00:00",
+        "detail": "Cron execution unverified; reconcile /home/opc/.hermes/cron/admissions/85c6da27e4ba6963d99702d1f35786b1e6c2c89b396f2c9d8780c045b8761fff.json: Gateway disconnected; turn outcome is unknown. Resume the printed session ID to check whether it completed or was interrupted; do not resend the work."
+      },
+      "failure_streak": 0,
+      "deliver": "origin",
+      "origin": {
+        "platform": "telegram",
+        "chat_id": "933397101",
+        "chat_name": "Ashok Kumar",
+        "thread_id": null,
+        "user_id": "933397101",
+        "scope_id": null
+      },
+      "enabled_toolsets": null,
+      "workdir": null,
+      "timezone": "UTC",
+      "last_dispatch": {
+        "scheduled_at": "2026-12-17T09:00:00+00:00",
+        "dispatched_at": "2026-12-17T09:00:33.990328+00:00",
+        "lateness_seconds": 34.0,
+        "kind": "on_time"
+      },
+      "fire_claim": null,
+      "last_run_silent": false,
+      "canonical_completions": [
+        "58a92a097674485f8d845326734a0174"
+      ]
+    }
+  ],
+  "updated_at": "2026-12-17T09:02:24.522647+00:00"
+}

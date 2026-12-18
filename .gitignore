@@ -1,0 +1,11 @@
+.env
+*.env
+*.pyc
+__pycache__/
+*.key
+*.pem
+id_ed25519*
+friends.json
+access_token
+node_modules/
+.DS_Store

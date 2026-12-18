@@ -1,0 +1,773 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>The 5-Minute Scroll Trap — Full 3D/2D Rick's Clips</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body {
+      width: 720px;
+      height: 1280px;
+      overflow: hidden;
+      background: #0F172A;
+      font-family: 'Arial Black', Impact, system-ui, sans-serif;
+    }
+    #canvas-container {
+      position: absolute;
+      inset: 0;
+      width: 720px;
+      height: 1280px;
+    }
+    #captions {
+      position: absolute;
+      left: 36px;
+      right: 36px;
+      bottom: 148px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 16px;
+      text-align: center;
+      pointer-events: none;
+    }
+    .word {
+      font-size: 44px;
+      line-height: 1.15;
+      color: #FFFFFF;
+      text-transform: uppercase;
+      -webkit-text-stroke: 8px #000000;
+      paint-order: stroke fill;
+      text-shadow: 0 8px 0 #000000, 0 14px 28px rgba(0,0,0,0.65);
+      display: inline-block;
+      margin: 0 6px;
+    }
+    .word.emphasis {
+      color: #FDE047;
+    }
+    .word.active {
+      color: #FFE600;
+      transform: scale(1.16) translateY(-5px);
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+  <div id="captions"></div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./node_modules/three/build/three.module.js"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+
+    const WIDTH = 720;
+    const HEIGHT = 1280;
+
+    const clamp01 = (v) => Math.max(0, Math.min(1, v));
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const easeOutCubic = (t) => 1 - Math.pow(1 - clamp01(t), 3);
+    const easeInOutCubic = (t) => {
+      t = clamp01(t);
+      return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    };
+    const easeOutBack = (t) => {
+      t = clamp01(t);
+      const c1 = 1.70158;
+      const c3 = c1 + 1;
+      return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+    };
+
+    // --- Renderer & Scene ---
+    const container = document.getElementById('canvas-container');
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    renderer.setSize(WIDTH, HEIGHT);
+    renderer.setPixelRatio(1);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.28;
+    container.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const bgDay = new THREE.Color('#BAE6FD');
+    const bgNight = new THREE.Color('#0F172A');
+    scene.background = bgDay.clone();
+    scene.fog = new THREE.Fog('#D8ECFA', 14, 32);
+
+    const camera = new THREE.PerspectiveCamera(45, WIDTH / HEIGHT, 0.1, 80);
+
+    // --- Dynamic Day/Night Lighting ---
+    const hemiLight = new THREE.HemisphereLight('#FFFBEB', '#94A3B8', 1.15);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight('#FFFBEB', 2.35);
+    sunLight.position.set(5, 9, 6);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(1024, 1024);
+    sunLight.shadow.camera.near = 1;
+    sunLight.shadow.camera.far = 28;
+    sunLight.shadow.camera.left = -9;
+    sunLight.shadow.camera.right = 9;
+    sunLight.shadow.camera.top = 9;
+    sunLight.shadow.camera.bottom = -9;
+    sunLight.shadow.bias = -0.0005;
+    scene.add(sunLight);
+
+    const phoneGlowLight = new THREE.PointLight('#38BDF8', 0.0, 5);
+    scene.add(phoneGlowLight);
+
+    // --- Room Geometry ---
+    function makeWoodTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#D9A066';
+      ctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 8; i++) {
+        ctx.fillStyle = i % 2 === 0 ? '#CE9358' : '#DFAA72';
+        ctx.fillRect(0, i * 64, 512, 62);
+        ctx.fillStyle = '#9C6635';
+        ctx.fillRect(0, i * 64 + 62, 512, 2);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(7, 7);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(28, 28),
+      new THREE.MeshStandardMaterial({ map: makeWoodTexture(), roughness: 0.72 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    // Rug
+    const rug = new THREE.Mesh(
+      new THREE.BoxGeometry(5.2, 0.03, 3.6),
+      new THREE.MeshStandardMaterial({ color: '#2563EB', roughness: 0.9 })
+    );
+    rug.position.set(0.3, 0.015, 0.4);
+    rug.receiveShadow = true;
+    scene.add(rug);
+    const rugInner = new THREE.Mesh(
+      new THREE.BoxGeometry(4.5, 0.035, 2.9),
+      new THREE.MeshStandardMaterial({ color: '#93C5FD', roughness: 0.9 })
+    );
+    rugInner.position.set(0.3, 0.018, 0.4);
+    rugInner.receiveShadow = true;
+    scene.add(rugInner);
+
+    // Walls & Baseboard
+    const wallMat = new THREE.MeshStandardMaterial({ color: '#F1F5F9', roughness: 0.85 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: '#FFFFFF', roughness: 0.6 });
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(20, 7, 0.3), wallMat);
+    backWall.position.set(0, 3.5, -2.6);
+    backWall.receiveShadow = true;
+    scene.add(backWall);
+
+    const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.3, 7, 16), wallMat);
+    leftWall.position.set(-5.2, 3.5, 2.0);
+    leftWall.receiveShadow = true;
+    scene.add(leftWall);
+
+    const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.3, 7, 16), wallMat);
+    rightWall.position.set(5.2, 3.5, 2.0);
+    rightWall.receiveShadow = true;
+    scene.add(rightWall);
+
+    const baseboard = new THREE.Mesh(new THREE.BoxGeometry(20, 0.25, 0.34), trimMat);
+    baseboard.position.set(0, 0.125, -2.58);
+    scene.add(baseboard);
+
+    // Couch (left-back)
+    const couchGroup = new THREE.Group();
+    const couchMat = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.8 });
+    const cushionMat = new THREE.MeshStandardMaterial({ color: '#64748B', roughness: 0.85 });
+    const cBase = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.5, 1.15), couchMat);
+    cBase.position.y = 0.28;
+    cBase.castShadow = true;
+    const cBack = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.95, 0.28), couchMat);
+    cBack.position.set(0, 0.75, -0.45);
+    cBack.castShadow = true;
+    [-1.26, 1.26].forEach((ax) => {
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.72, 1.15), cushionMat);
+      arm.position.set(ax, 0.42, 0);
+      arm.castShadow = true;
+      couchGroup.add(arm);
+    });
+    couchGroup.add(cBase, cBack);
+    couchGroup.position.set(-2.3, 0, -1.65);
+    scene.add(couchGroup);
+
+    // Desk & Lamp (right-back, where phone is placed in Beat 7)
+    const deskGroup = new THREE.Group();
+    const deskWood = new THREE.MeshStandardMaterial({ color: '#78350F', roughness: 0.65 });
+    const deskTop = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.1, 1.0), deskWood);
+    deskTop.position.y = 1.05;
+    deskTop.castShadow = true;
+    deskTop.receiveShadow = true;
+    deskGroup.add(deskTop);
+    [[-0.92, -0.4], [0.92, -0.4], [-0.92, 0.4], [0.92, 0.4]].forEach(([lx, lz]) => {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.05, 0.1), deskWood);
+      leg.position.set(lx, 0.525, lz);
+      leg.castShadow = true;
+      deskGroup.add(leg);
+    });
+    // Desk lamp
+    const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 0.08, 16), new THREE.MeshStandardMaterial({ color: '#1E293B' }));
+    lampBase.position.set(0.65, 1.14, -0.15);
+    const lampStem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.55, 8), new THREE.MeshStandardMaterial({ color: '#334155' }));
+    lampStem.position.set(0.65, 1.42, -0.15);
+    const lampShade = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.28, 16), new THREE.MeshStandardMaterial({ color: '#FACC15', emissive: '#F59E0B', emissiveIntensity: 0.35 }));
+    lampShade.position.set(0.65, 1.72, -0.15);
+    deskGroup.add(lampBase, lampStem, lampShade);
+    deskGroup.position.set(2.55, 0, -1.75);
+    scene.add(deskGroup);
+
+    // Potted Plant
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.18, 0.42, 16), new THREE.MeshStandardMaterial({ color: '#EA580C', roughness: 0.7 }));
+    pot.position.set(4.1, 0.21, -1.9);
+    pot.castShadow = true;
+    scene.add(pot);
+    const leafMat = new THREE.MeshStandardMaterial({ color: '#16A34A', roughness: 0.6 });
+    for (let i = 0; i < 5; i++) {
+      const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 12), leafMat);
+      leaf.scale.set(0.7, 1.4, 0.5);
+      leaf.position.set(4.1 + Math.cos(i * 1.25) * 0.14, 0.58 + (i % 2) * 0.1, -1.9 + Math.sin(i * 1.25) * 0.14);
+      leaf.castShadow = true;
+      scene.add(leaf);
+    }
+
+    // --- 3D Props for Storytelling Beats ---
+    // 1. Wall Clock (Beat 1)
+    const clockGroup = new THREE.Group();
+    const clockRim = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.1, 32), new THREE.MeshStandardMaterial({ color: '#1E293B', roughness: 0.4 }));
+    clockRim.rotation.x = Math.PI / 2;
+    const clockFace = new THREE.Mesh(new THREE.CircleGeometry(0.54, 32), new THREE.MeshBasicMaterial({ color: '#FFFFFF' }));
+    clockFace.position.z = 0.055;
+    const hourHand = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.28, 0.02), new THREE.MeshBasicMaterial({ color: '#0F172A' }));
+    hourHand.geometry.translate(0, 0.12, 0);
+    hourHand.position.z = 0.07;
+    const minHand = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.42, 0.02), new THREE.MeshBasicMaterial({ color: '#EF4444' }));
+    minHand.geometry.translate(0, 0.18, 0);
+    minHand.position.z = 0.08;
+    clockGroup.add(clockRim, clockFace, hourHand, minHand);
+    clockGroup.position.set(-2.3, 2.75, -2.38);
+    scene.add(clockGroup);
+
+    // 2. 3D Smartphone (placed on desk in Beat 7, or glowing in room)
+    const deskPhone = new THREE.Group();
+    const pBody = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.04, 0.46), new THREE.MeshStandardMaterial({ color: '#0F172A', roughness: 0.3 }));
+    const pScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.4), new THREE.MeshBasicMaterial({ color: '#38BDF8' }));
+    pScreen.rotation.x = -Math.PI / 2;
+    pScreen.position.y = 0.022;
+    deskPhone.add(pBody, pScreen);
+    deskPhone.position.set(2.2, 1.12, -1.65);
+    deskPhone.visible = false;
+    scene.add(deskPhone);
+
+    // 3. Golden Dopamine Orbs (Beat 3)
+    const dopamineGroup = new THREE.Group();
+    const orbMat = new THREE.MeshStandardMaterial({ color: '#FACC15', emissive: '#F59E0B', emissiveIntensity: 0.9, roughness: 0.2 });
+    const orbs = [];
+    for (let i = 0; i < 8; i++) {
+      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.11 + (i % 3) * 0.03, 16, 16), orbMat);
+      dopamineGroup.add(orb);
+      orbs.push(orb);
+    }
+    dopamineGroup.visible = false;
+    scene.add(dopamineGroup);
+
+    // 4. 3D Slot Machine Prop (Beat 4)
+    const slotGroup = new THREE.Group();
+    const slotCab = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.65, 0.75), new THREE.MeshStandardMaterial({ color: '#DC2626', roughness: 0.4 }));
+    slotCab.position.y = 0.825;
+    slotCab.castShadow = true;
+    const slotScreen = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.45, 0.08), new THREE.MeshStandardMaterial({ color: '#FEF08A', emissive: '#FACC15', emissiveIntensity: 0.5 }));
+    slotScreen.position.set(0, 1.1, 0.38);
+    const slotArm = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.7, 10), new THREE.MeshStandardMaterial({ color: '#CBD5E1', metalness: 0.7 }));
+    slotArm.position.set(0.65, 1.15, 0);
+    const slotKnob = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 14), new THREE.MeshStandardMaterial({ color: '#EF4444' }));
+    slotKnob.position.set(0.65, 1.52, 0);
+    slotGroup.add(slotCab, slotScreen, slotArm, slotKnob);
+    slotGroup.position.set(-1.35, 0, -0.4);
+    slotGroup.scale.set(0, 0, 0);
+    scene.add(slotGroup);
+
+    // 5. Infinite Scrolling 3D Feed Cards (Beat 5)
+    const feedGroup = new THREE.Group();
+    const feedCards = [];
+    const cardColors = ['#38BDF8', '#F472B6', '#A78BFA', '#34D399', '#FBBF24'];
+    for (let i = 0; i < 6; i++) {
+      const fc = new THREE.Mesh(
+        new THREE.BoxGeometry(0.95, 0.62, 0.05),
+        new THREE.MeshStandardMaterial({ color: cardColors[i % cardColors.length], emissive: cardColors[i % cardColors.length], emissiveIntensity: 0.25, roughness: 0.3 })
+      );
+      fc.position.set((i % 2 === 0 ? -1.15 : 1.15), i * 0.85, -0.7);
+      feedGroup.add(fc);
+      feedCards.push(fc);
+    }
+    feedGroup.visible = false;
+    scene.add(feedGroup);
+
+    // 6. 3% Battery 3D Badge (placed beside desk/character in Beat 6, never over head!)
+    const batCanvas = document.createElement('canvas');
+    batCanvas.width = 256;
+    batCanvas.height = 128;
+    const bctx = batCanvas.getContext('2d');
+    bctx.fillStyle = '#0F172A';
+    bctx.beginPath();
+    bctx.roundRect(8, 8, 224, 112, 20);
+    bctx.fill();
+    bctx.lineWidth = 8;
+    bctx.strokeStyle = '#EF4444';
+    bctx.stroke();
+    bctx.fillStyle = '#EF4444';
+    bctx.fillRect(24, 26, 28, 76);
+    bctx.font = 'bold 52px Arial Black, sans-serif';
+    bctx.fillStyle = '#FFFFFF';
+    bctx.textAlign = 'center';
+    bctx.textBaseline = 'middle';
+    bctx.fillText('3%', 145, 66);
+    const batTex = new THREE.CanvasTexture(batCanvas);
+    batTex.colorSpace = THREE.SRGBColorSpace;
+    const batPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.48), new THREE.MeshBasicMaterial({ map: batTex, transparent: true }));
+    batPlane.position.set(1.15, 1.55, 0.1);
+    batPlane.visible = false;
+    scene.add(batPlane);
+
+    // --- 2D Rick's Clips Character Canvas Billboard ---
+    const charCanvas = document.createElement('canvas');
+    charCanvas.width = 640;
+    charCanvas.height = 840;
+    const cctx = charCanvas.getContext('2d');
+    const charTex = new THREE.CanvasTexture(charCanvas);
+    charTex.colorSpace = THREE.SRGBColorSpace;
+
+    const charPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.9, 2.49),
+      new THREE.MeshBasicMaterial({ map: charTex, transparent: true, alphaTest: 0.12, side: THREE.DoubleSide })
+    );
+    charPlane.position.set(0, 1.245, 0);
+    charPlane.castShadow = true;
+    scene.add(charPlane);
+
+    function drawArm(ctx, x1, y1, x2, y2, x3, y3) {
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.lineTo(x3, y3);
+      ctx.strokeStyle = '#0F172A';
+      ctx.lineWidth = 18;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(x3, y3, 18, 0, Math.PI * 2);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fill();
+      ctx.lineWidth = 8;
+      ctx.strokeStyle = '#0F172A';
+      ctx.stroke();
+    }
+
+    function drawLeg(ctx, x1, y1, x2, y2, x3, y3, footDir = 1) {
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.lineTo(x3, y3);
+      ctx.strokeStyle = '#0F172A';
+      ctx.lineWidth = 20;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.ellipse(x3 + footDir * 14, y3 + 6, 26, 13, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#1E293B';
+      ctx.fill();
+      ctx.lineWidth = 7;
+      ctx.strokeStyle = '#0F172A';
+      ctx.stroke();
+    }
+
+    function drawPhoneInHand(ctx, x, y, tilt = -0.25) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(tilt);
+      ctx.beginPath();
+      ctx.roundRect(-22, -40, 44, 78, 10);
+      ctx.fillStyle = '#0F172A';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.roundRect(-17, -33, 34, 62, 6);
+      ctx.fillStyle = '#38BDF8';
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawCharacter2D(opts) {
+      const {
+        walkCycle = 0,
+        walking = false,
+        holdingPhone = false,
+        swipe = 0,
+        pointLeft = false,
+        pointCam = false,
+        tired = false,
+        headTilt = 0,
+        lookX = 0,
+        lookY = 0,
+        mouthOpen = 0,
+        expression = 'neutral'
+      } = opts;
+
+      cctx.clearRect(0, 0, 640, 840);
+      cctx.save();
+
+      const bounce = walking ? Math.abs(Math.sin(walkCycle)) * 16 : Math.sin(walkCycle * 0.5) * 3;
+      const slump = tired ? 26 : 0;
+      const cx = 320;
+      const hipY = 560 - bounce + slump * 0.4;
+      const shoulderY = hipY - 155 + slump * 0.6;
+
+      // Legs
+      if (walking) {
+        const s = Math.sin(walkCycle);
+        drawLeg(cctx, cx - 16, hipY, cx - 20 + s * 42, hipY + 95, cx - 22 + s * 70, 765 - Math.max(0, s) * 26, 1);
+        drawLeg(cctx, cx + 16, hipY, cx + 20 - s * 42, hipY + 95, cx + 22 - s * 70, 765 - Math.max(0, -s) * 26, 1);
+      } else {
+        drawLeg(cctx, cx - 18, hipY, cx - 26, hipY + 95, cx - 28, 765, -1);
+        drawLeg(cctx, cx + 18, hipY, cx + 26, hipY + 95, cx + 28, 765, 1);
+      }
+
+      // Torso
+      cctx.beginPath();
+      cctx.roundRect(cx - 32, shoulderY - 10, 64, 175 - slump * 0.4, 32);
+      cctx.fillStyle = '#FFFFFF';
+      cctx.fill();
+      cctx.lineWidth = 10;
+      cctx.strokeStyle = '#0F172A';
+      cctx.stroke();
+
+      // Arms & Props
+      if (holdingPhone) {
+        drawArm(cctx, cx - 28, shoulderY + 14, cx - 65, shoulderY + 70, cx - 20, shoulderY + 55);
+        drawPhoneInHand(cctx, cx - 12, shoulderY + 42, -0.2);
+        drawArm(cctx, cx + 28, shoulderY + 14, cx + 65, shoulderY + 75, cx + 12, shoulderY + 50 - swipe * 18);
+      } else if (pointLeft) {
+        drawArm(cctx, cx - 28, shoulderY + 14, cx - 110, shoulderY + 5, cx - 190, shoulderY - 22);
+        drawArm(cctx, cx + 28, shoulderY + 14, cx + 70, shoulderY + 70, cx + 52, shoulderY + 125);
+      } else if (pointCam) {
+        drawArm(cctx, cx - 28, shoulderY + 14, cx - 72, shoulderY + 70, cx - 52, shoulderY + 125);
+        drawArm(cctx, cx + 28, shoulderY + 14, cx + 80, shoulderY + 25, cx + 55, shoulderY + 15);
+        cctx.beginPath();
+        cctx.arc(cx + 55, shoulderY + 15, 28, 0, Math.PI * 2);
+        cctx.fillStyle = '#FFFFFF';
+        cctx.fill();
+        cctx.lineWidth = 9;
+        cctx.strokeStyle = '#0F172A';
+        cctx.stroke();
+      } else {
+        drawArm(cctx, cx - 28, shoulderY + 14, cx - 65, shoulderY + 80, cx - 55, shoulderY + 140);
+        drawArm(cctx, cx + 28, shoulderY + 14, cx + 65, shoulderY + 80, cx + 55, shoulderY + 140);
+      }
+
+      // Bean Head
+      cctx.save();
+      cctx.translate(cx, shoulderY - 102);
+      cctx.rotate(headTilt);
+
+      cctx.beginPath();
+      cctx.ellipse(0, 0, 96, 86, 0, 0, Math.PI * 2);
+      cctx.fillStyle = '#FFFFFF';
+      cctx.fill();
+      cctx.lineWidth = 11;
+      cctx.strokeStyle = '#0F172A';
+      cctx.stroke();
+
+      // Eyes
+      const ex = lookX * 14;
+      const ey = lookY * 10;
+      [-34 + ex, 34 + ex].forEach((eyeX, idx) => {
+        if (tired) {
+          // Half-shut tired eyes + red bags
+          cctx.beginPath();
+          cctx.arc(eyeX, -4 + ey, 14, 0, Math.PI, false);
+          cctx.fillStyle = '#0F172A';
+          cctx.fill();
+          cctx.beginPath();
+          cctx.arc(eyeX, 12 + ey, 14, 0.2, Math.PI - 0.2, false);
+          cctx.strokeStyle = '#EF4444';
+          cctx.lineWidth = 5;
+          cctx.stroke();
+        } else {
+          cctx.beginPath();
+          cctx.ellipse(eyeX, -8 + ey, 13, expression === 'shock' ? 18 : 14, 0, 0, Math.PI * 2);
+          cctx.fillStyle = '#0F172A';
+          cctx.fill();
+          cctx.beginPath();
+          cctx.arc(eyeX - 4, -13 + ey, 4.5, 0, Math.PI * 2);
+          cctx.fillStyle = '#FFFFFF';
+          cctx.fill();
+        }
+
+        cctx.beginPath();
+        cctx.lineWidth = 8;
+        cctx.lineCap = 'round';
+        cctx.strokeStyle = '#0F172A';
+        if (expression === 'shock') {
+          cctx.moveTo(eyeX - 16, -38 + ey);
+          cctx.lineTo(eyeX + 16, -38 + ey);
+        } else if (expression === 'smug') {
+          cctx.moveTo(eyeX - 18, -32 + ey);
+          cctx.lineTo(eyeX + 18, -26 + ey);
+        } else if (tired) {
+          cctx.moveTo(eyeX - 16, -24 + ey);
+          cctx.lineTo(eyeX + 16, -20 + ey);
+        } else {
+          cctx.moveTo(eyeX - 16, -32 + ey);
+          cctx.lineTo(eyeX + 16, -32 + ey);
+        }
+        cctx.stroke();
+      });
+
+      // Mouth
+      cctx.beginPath();
+      cctx.lineWidth = 8;
+      cctx.strokeStyle = '#0F172A';
+      if (mouthOpen > 0.2) {
+        cctx.ellipse(ex * 0.5, 36 + ey * 0.5, 16, 7 + mouthOpen * 12, 0, 0, Math.PI * 2);
+        cctx.fillStyle = '#EF4444';
+        cctx.fill();
+        cctx.stroke();
+      } else {
+        cctx.moveTo(-18 + ex * 0.5, 34 + ey * 0.5);
+        cctx.quadraticCurveTo(ex * 0.5, 44 + ey * 0.5, 18 + ex * 0.5, 34 + ey * 0.5);
+        cctx.stroke();
+      }
+
+      cctx.restore();
+      cctx.restore();
+      charTex.needsUpdate = true;
+    }
+
+    // --- Timings & Mixed White/Yellow-Pop Captions ---
+    const EMPHASIS_WORDS = new Set([
+      'FIVE', 'MINUTES', 'TWO', 'HOURS', 'JUNGLE', 'VANISH', 'WILLPOWER',
+      'DOPAMINE', 'REWARD', 'LOOP', 'CASINOS', 'SLOT', 'MACHINES',
+      'ENDING', 'STOP', 'BURNING', 'THREE', 'PERCENT', 'FOUR', 'FUTURE', 'SELF'
+    ]);
+
+    let timings = { duration: 36.0, beats: [], words: [] };
+    window.setTimings = (data) => { timings = data; };
+
+    const captionsEl = document.getElementById('captions');
+    function updateCaptions(t) {
+      const words = timings.words || [];
+      if (!words.length) return;
+      let activeIdx = words.findIndex((w) => t >= w.start && t <= w.end);
+      if (activeIdx === -1) {
+        for (let i = words.length - 1; i >= 0; i--) {
+          if (t >= words[i].start) { activeIdx = i; break; }
+        }
+      }
+      if (activeIdx === -1) activeIdx = 0;
+
+      const chunkSize = 2;
+      const chunkStart = Math.floor(activeIdx / chunkSize) * chunkSize;
+      const chunk = words.slice(chunkStart, chunkStart + chunkSize);
+
+      captionsEl.innerHTML = chunk
+        .map((w, idx) => {
+          const isCurrent = (chunkStart + idx) === activeIdx;
+          return `<span class="word ${isCurrent ? 'active' : ''}">${w.word}</span>`;
+        })
+        .join('');
+    }
+
+    // --- Deterministic Frame Renderer ---
+    window.renderAtTime = (t) => {
+      updateCaptions(t);
+      const beats = timings.beats;
+      if (!beats || beats.length < 7) return;
+
+      let bIdx = beats.findIndex((b) => t >= b.start && t < b.end);
+      if (bIdx === -1) bIdx = beats.length - 1;
+      const b = beats[bIdx];
+      const u = clamp01((t - b.start) / Math.max(0.1, b.end - b.start));
+
+      const speaking = (timings.words || []).some((w) => t >= w.start && t <= w.end);
+      const mouthOpen = speaking ? (0.3 + 0.55 * Math.abs(Math.sin(t * 25))) : 0;
+
+      // Default visibility
+      dopamineGroup.visible = false;
+      slotGroup.scale.setScalar(0);
+      feedGroup.visible = false;
+      batPlane.visible = false;
+      deskPhone.visible = false;
+      phoneGlowLight.intensity = 0;
+
+      // Day vs Night lighting
+      const isNight = (bIdx === 5);
+      scene.background.lerpColors(bgDay, bgNight, isNight ? 1 : 0);
+      sunLight.intensity = isNight ? 0.55 : 1.95;
+      hemiLight.intensity = isNight ? 0.45 : 1.15;
+
+      // Clock spinning in Beat 1
+      minHand.rotation.z = bIdx === 0 ? -u * Math.PI * 4 : -Math.PI * 4;
+      hourHand.rotation.z = bIdx === 0 ? -u * Math.PI * 0.35 : -Math.PI * 0.35;
+
+      if (bIdx === 0) {
+        // BEAT 1: Wide bedroom shot -> push-in on character glued to phone + spinning clock
+        charPlane.position.set(-0.9, 1.245, -0.3);
+        drawCharacter2D({
+          walkCycle: t * 4,
+          holdingPhone: true,
+          swipe: Math.max(0, Math.sin(t * 8)),
+          headTilt: 0.14,
+          lookX: -0.1,
+          lookY: 0.5,
+          mouthOpen,
+          expression: 'neutral'
+        });
+        camera.position.set(lerp(0.8, -0.4, easeOutCubic(u)), lerp(2.5, 1.8, easeOutCubic(u)), lerp(6.6, 4.3, easeOutCubic(u)));
+        camera.lookAt(-1.2, 1.65, -0.9);
+
+      } else if (bIdx === 1) {
+        // BEAT 2: Tracking side-to-3/4 shot as character paces across the rug
+        const px = lerp(-1.4, 0.9, easeInOutCubic(u));
+        charPlane.position.set(px, 1.245, 0.4);
+        drawCharacter2D({
+          walkCycle: t * 10,
+          walking: true,
+          holdingPhone: true,
+          swipe: Math.max(0, Math.sin(t * 9)),
+          headTilt: 0.1,
+          lookY: 0.45,
+          mouthOpen,
+          expression: 'neutral'
+        });
+        camera.position.set(px + 0.5, 1.85, 4.6);
+        camera.lookAt(px, 1.35, 0.4);
+
+      } else if (bIdx === 2) {
+        // BEAT 3: Dramatic low-angle orbit + golden dopamine orbs rising
+        charPlane.position.set(0.2, 1.245, 0.3);
+        dopamineGroup.visible = true;
+        dopamineGroup.position.set(0.2, 1.3, 0.55);
+        orbs.forEach((orb, idx) => {
+          const phase = ((t * 0.8 + idx * 0.14) % 1);
+          orb.position.set(Math.sin(t * 3 + idx) * 0.35, phase * 1.8, Math.cos(t * 2 + idx) * 0.25);
+          orb.scale.setScalar(Math.sin(phase * Math.PI));
+        });
+        phoneGlowLight.position.set(0.2, 1.4, 0.9);
+        phoneGlowLight.color.set('#FACC15');
+        phoneGlowLight.intensity = 2.5;
+
+        drawCharacter2D({
+          walkCycle: t * 4,
+          holdingPhone: true,
+          swipe: Math.max(0, Math.sin(t * 10)),
+          headTilt: 0.08,
+          lookY: 0.3,
+          mouthOpen,
+          expression: 'shock'
+        });
+        const ang = lerp(-0.5, 0.5, easeInOutCubic(u));
+        camera.position.set(Math.sin(ang) * 4.0 + 0.2, 0.95, Math.cos(ang) * 4.0);
+        camera.lookAt(0.2, 1.55, 0.3);
+
+      } else if (bIdx === 3) {
+        // BEAT 4: 3/4 Medium shot revealing 3D Slot Machine beside character
+        charPlane.position.set(0.55, 1.245, 0.35);
+        slotGroup.scale.setScalar(easeOutBack(clamp01(u / 0.22)));
+        slotKnob.position.y = 1.52 - Math.max(0, Math.sin(t * 6)) * 0.25;
+
+        drawCharacter2D({
+          walkCycle: t * 4,
+          pointLeft: true,
+          headTilt: -0.05,
+          lookX: -0.5,
+          mouthOpen,
+          expression: 'shock'
+        });
+        camera.position.set(lerp(1.4, 0.8, u), 1.9, lerp(5.2, 4.5, u));
+        camera.lookAt(-0.35, 1.35, 0.0);
+
+      } else if (bIdx === 4) {
+        // BEAT 5: High-angle shot + infinite scrolling 3D feed cards behind
+        charPlane.position.set(0, 1.245, 0.55);
+        feedGroup.visible = true;
+        feedCards.forEach((fc, idx) => {
+          fc.position.y = ((idx * 0.85 + t * 1.4) % 5.1) - 0.3;
+        });
+
+        drawCharacter2D({
+          walkCycle: t * 4,
+          holdingPhone: true,
+          swipe: Math.max(0, Math.sin(t * 12)),
+          headTilt: 0.12,
+          lookY: 0.4,
+          mouthOpen,
+          expression: 'neutral'
+        });
+        camera.position.set(lerp(-1.2, 1.0, easeInOutCubic(u)), 3.25, 4.3);
+        camera.lookAt(0, 1.35, 0.2);
+
+      } else if (bIdx === 5) {
+        // BEAT 6: Late-night blue lighting + 3% battery beside character
+        charPlane.position.set(0.1, 1.245, 0.4);
+        batPlane.visible = true;
+        batPlane.position.set(1.15, 1.45 + Math.sin(t * 4) * 0.05, 0.45);
+        batPlane.lookAt(camera.position);
+
+        phoneGlowLight.position.set(0.1, 1.35, 0.9);
+        phoneGlowLight.color.set('#38BDF8');
+        phoneGlowLight.intensity = 3.2;
+
+        drawCharacter2D({
+          walkCycle: t * 2,
+          holdingPhone: true,
+          tired: true,
+          headTilt: 0.18,
+          lookY: 0.4,
+          mouthOpen
+        });
+        camera.position.set(0.3, 1.65, lerp(4.5, 3.6, easeOutCubic(u)));
+        camera.lookAt(0.25, 1.35, 0.4);
+
+      } else {
+        // BEAT 7: Bright morning return, phone placed on far desk, smug point at camera!
+        charPlane.position.set(0.25, 1.245, 0.65);
+        deskPhone.visible = true;
+
+        drawCharacter2D({
+          walkCycle: t * 4,
+          pointCam: true,
+          headTilt: -0.04,
+          lookX: 0,
+          mouthOpen,
+          expression: 'smug'
+        });
+        camera.position.set(lerp(0.8, 0.3, easeOutCubic(u)), lerp(1.75, 1.55, easeOutCubic(u)), lerp(4.6, 3.4, easeOutCubic(u)));
+        camera.lookAt(0.3, 1.4, 0.55);
+      }
+
+      charPlane.lookAt(camera.position.x, charPlane.position.y, camera.position.z);
+      renderer.render(scene, camera);
+    };
+  </script>
+</body>
+</html>

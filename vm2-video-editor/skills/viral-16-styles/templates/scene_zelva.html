@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Zelva Studio 2.5D — What Space Actually Smells Like</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body {
+      width: 720px;
+      height: 1280px;
+      overflow: hidden;
+      background: #020617;
+      font-family: 'Arial Black', Impact, system-ui, sans-serif;
+    }
+    #canvas-container {
+      position: absolute;
+      inset: 0;
+      width: 720px;
+      height: 1280px;
+    }
+    #vignette {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at 50% 45%, transparent 52%, rgba(2, 6, 23, 0.72) 100%);
+      pointer-events: none;
+    }
+    #captions {
+      position: absolute;
+      left: 36px;
+      right: 36px;
+      bottom: 148px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 16px;
+      text-align: center;
+      pointer-events: none;
+    }
+    .word {
+      font-size: 44px;
+      line-height: 1.15;
+      color: #FFFFFF;
+      text-transform: uppercase;
+      -webkit-text-stroke: 8px #000000;
+      paint-order: stroke fill;
+      text-shadow: 0 8px 0 #000000, 0 14px 28px rgba(0,0,0,0.75);
+      display: inline-block;
+      margin: 0 6px;
+    }
+    .word.emphasis {
+      color: #FDE047;
+    }
+    .word.active {
+      color: #FFE600;
+      transform: scale(1.16) translateY(-5px);
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+  <div id="vignette"></div>
+  <div id="captions"></div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./node_modules/three/build/three.module.js"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+
+    const WIDTH = 720;
+    const HEIGHT = 1280;
+
+    const clamp01 = (v) => Math.max(0, Math.min(1, v));
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const easeInOutSine = (t) => -(Math.cos(Math.PI * clamp01(t)) - 1) / 2;
+
+    const container = document.getElementById('canvas-container');
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    renderer.setSize(WIDTH, HEIGHT);
+    renderer.setPixelRatio(1);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.28;
+    container.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#020617');
+
+    const camera = new THREE.PerspectiveCamera(40, WIDTH / HEIGHT, 0.1, 50);
+    camera.position.set(0, 0, 5.2);
+
+    // Dual-layer crossfade planes for smooth 2.5D transitions
+    function makeShotPlane(z) {
+      const geo = new THREE.PlaneGeometry(3.45, 6.13); // 9:16 oversized for parallax headroom
+      const mat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 1.0 });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.z = z;
+      scene.add(mesh);
+      return mesh;
+    }
+
+    const planeA = makeShotPlane(-0.4);
+    const planeB = makeShotPlane(-0.35);
+
+    // 3D Floating Dust/Ember Particles at two depth layers for real 2.5D parallax
+    function makeParticleLayer(count, zMin, zMax, size, color) {
+      const geo = new THREE.BufferGeometry();
+      const pos = new Float32Array(count * 3);
+      const seeds = new Float32Array(count);
+      for (let i = 0; i < count; i++) {
+        pos[i * 3] = (Math.random() - 0.5) * 4.5;
+        pos[i * 3 + 1] = (Math.random() - 0.5) * 7.5;
+        pos[i * 3 + 2] = lerp(zMin, zMax, Math.random());
+        seeds[i] = Math.random() * 100;
+      }
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      const mat = new THREE.PointsMaterial({
+        size,
+        color,
+        transparent: true,
+        opacity: 0.72,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      const pts = new THREE.Points(geo, mat);
+      scene.add(pts);
+      return { pts, basePos: pos.slice(), seeds };
+    }
+
+    const dustBack = makeParticleLayer(70, 0.2, 1.2, 0.035, '#FDE047');
+    const dustFront = makeParticleLayer(45, 1.4, 2.6, 0.055, '#BAE6FD');
+
+    const textures = [];
+    const loader = new THREE.TextureLoader();
+
+    window.loadKeyframes = async (paths) => {
+      for (const p of paths) {
+        const tex = await loader.loadAsync(p);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        textures.push(tex);
+      }
+    };
+
+    const EMPHASIS_WORDS = new Set([
+      'SPACE', 'VACUUM', 'SMELL', 'ASTRONAUT', 'AIRLOCK', 'SEARED', 'STEAK',
+      'METAL', 'BARBECUE', 'WELDING', 'SPARKS', 'DYING', 'STARS', 'CARBON',
+      'MOLECULES', 'GRILL', 'MEAT', 'STARDUST', 'SPACESUIT', 'OXYGEN', 'REACTION', 'UNIVERSE'
+    ]);
+
+    let timings = { duration: 43.13, beats: [], words: [] };
+    window.setTimings = (data) => { timings = data; };
+
+    const captionsEl = document.getElementById('captions');
+    function updateCaptions(t) {
+      const words = timings.words || [];
+      if (!words.length) return;
+      let activeIdx = words.findIndex((w) => t >= w.start && t <= w.end);
+      if (activeIdx === -1) {
+        for (let i = words.length - 1; i >= 0; i--) {
+          if (t >= words[i].start) { activeIdx = i; break; }
+        }
+      }
+      if (activeIdx === -1) activeIdx = 0;
+
+      const chunkSize = 2;
+      const chunkStart = Math.floor(activeIdx / chunkSize) * chunkSize;
+      const chunk = words.slice(chunkStart, chunkStart + chunkSize);
+
+      captionsEl.innerHTML = chunk
+        .map((w, idx) => {
+          const isCurrent = (chunkStart + idx) === activeIdx;
+          return `<span class="word ${isCurrent ? 'active' : ''}">${w.word}</span>`;
+        })
+        .join('');
+    }
+
+    // Per-beat camera motion presets (push, pan, tilt, pull)
+    const CAM_MOVES = [
+      { sx: 0.0, sy: 0.0, sz: 5.15, ex: 0.0, ey: 0.08, ez: 4.55 },   // Push in
+      { sx: -0.14, sy: 0.0, sz: 4.9, ex: 0.14, ey: 0.05, ez: 4.7 },  // Pan right + slight push
+      { sx: 0.0, sy: -0.1, sz: 5.0, ex: 0.0, ey: 0.1, ez: 4.45 },    // Tilt up + push
+      { sx: 0.12, sy: 0.05, sz: 4.6, ex: -0.12, ey: -0.05, ez: 5.05 },// Pull out + pan left
+      { sx: 0.0, sy: 0.0, sz: 5.2, ex: 0.0, ey: 0.0, ez: 4.45 },     // Deep push
+      { sx: -0.1, sy: 0.1, sz: 4.85, ex: 0.1, ey: -0.08, ez: 4.6 },  // Diagonal drift
+      { sx: 0.0, sy: 0.12, sz: 4.9, ex: 0.0, ey: -0.12, ez: 4.55 },  // Tilt down + push
+      { sx: 0.1, sy: 0.0, sz: 5.1, ex: -0.1, ey: 0.05, ez: 4.5 },    // Push + pan
+      { sx: 0.0, sy: 0.0, sz: 4.5, ex: 0.0, ey: 0.06, ez: 5.15 }     // Grand pull-back finale
+    ];
+
+    function animateParticles(layer, t, speed) {
+      const pos = layer.pts.geometry.attributes.position.array;
+      const base = layer.basePos;
+      const seeds = layer.seeds;
+      for (let i = 0; i < seeds.length; i++) {
+        const s = seeds[i];
+        pos[i * 3] = base[i * 3] + Math.sin(t * 0.7 + s) * 0.18;
+        pos[i * 3 + 1] = ((base[i * 3 + 1] + t * speed + 3.75) % 7.5) - 3.75;
+      }
+      layer.pts.geometry.attributes.position.needsUpdate = true;
+    }
+
+    window.renderAtTime = (t) => {
+      updateCaptions(t);
+      const beats = timings.beats;
+      if (!beats.length || !textures.length) return;
+
+      let bIdx = beats.findIndex((b) => t >= b.start && t < b.end);
+      if (bIdx === -1) bIdx = beats.length - 1;
+      const b = beats[bIdx];
+      const u = clamp01((t - b.start) / Math.max(0.1, b.end - b.start));
+      const e = easeInOutSine(u);
+
+      const curTex = textures[Math.min(bIdx, textures.length - 1)];
+      planeA.material.map = curTex;
+      planeA.material.opacity = 1.0;
+
+      // Crossfade from previous beat during first 0.35s
+      const fadeDur = 0.35;
+      const localT = t - b.start;
+      if (bIdx > 0 && localT < fadeDur) {
+        const prevTex = textures[Math.min(bIdx - 1, textures.length - 1)];
+        planeB.visible = true;
+        planeB.material.map = prevTex;
+        planeB.material.opacity = 1.0 - (localT / fadeDur);
+      } else {
+        planeB.visible = false;
+      }
+
+      const cm = CAM_MOVES[bIdx % CAM_MOVES.length];
+      camera.position.set(lerp(cm.sx, cm.ex, e), lerp(cm.sy, cm.ey, e), lerp(cm.sz, cm.ez, e));
+      camera.lookAt(camera.position.x * 0.35, camera.position.y * 0.35, -0.4);
+
+      animateParticles(dustBack, t, 0.22);
+      animateParticles(dustFront, t, 0.42);
+
+      renderer.render(scene, camera);
+    };
+  </script>
+</body>
+</html>

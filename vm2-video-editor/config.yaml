@@ -1,0 +1,31 @@
+model:
+  provider: custom
+  default: nvidia/nemotron-3.5-super-vl-120b-a12b
+  base_url: https://integrate.api.nvidia.com/v1
+  api_key_env: NVIDIA_API_KEY
+compression:
+  enabled: true
+  threshold: 0.7
+memory:
+  memory_enabled: true
+  user_profile_enabled: true
+plugins:
+  enabled:
+    - hermes-mobile-app-connector
+    - qqbot
+    - weixin
+  disabled: []
+fallback_providers:
+  - provider: custom
+    model: nvidia/nemotron-3.5-super-vl-120b-a12b
+    base_url: https://integrate.api.nvidia.com/v1
+    key_env: NVIDIA_API_KEY
+  - provider: custom
+    model: gemini-2.5-flash
+    base_url: https://generativelanguage.googleapis.com/v1beta/openai
+    key_env: GEMINI_API_KEY
+_default_plugins_installed:
+  - google
+  - hermes-mobile-app-connector
+  - qqbot
+  - weixin
