@@ -20,3 +20,12 @@ Entry Skill: `video-editor-flow` -> Active Video Engine: **`viral-16-styles` (1â
   - Kids Long-Form (`16:9`): `en-US-AnaNeural` (`+2%` child voice, fallback `af_bella`)
   - **Zero-Gap Captions:** Exact `2`-word chunks (`#FFFFFF` + active `#FFE600` pop), `0` silence padding between beats.
 - **QC Gate:** Run `tts_and_qc.qc_verify_mp4(check_visual=True)` and verify non-blank sample frames + thumbnail before marking `verified: true` in `status.json`.
+
+
+## Runtime contract (takes precedence over older examples)
+- Hermes/NVIDIA orchestrates only. AGY writes the narration, storyboard, and scene source together using run_agy_video.sh in a NEW generation directory. Required handoff files: script.md, storyboard.json, scene_full.html (or Blender scene.py). Never copy creative templates into that directory first; give AGY reference paths in the prompt.
+- The wrapper writes agy_receipt.json only after successful AGY exit. Never fabricate/edit that receipt. render_router.py checks all recorded hashes before and after rendering. TTS timings/audio may be created afterward, but do not modify creative files.
+- Code generation: at most 620 seconds. Overall VM2 worker: 2400 seconds, enforced locally. One AGY revision maximum in a NEW directory, within that same overall deadline. No endless WebGL/debug/CTA repair loops. Never patch shared tools during a job.
+- AGY unavailable/quota/auth failure means a blocked/failed job, not NVIDIA-generated creative content. Do not use the separate old direct-authoring examples.
+- Render sequentially with render_router.py only. Working frames are 720x1280 (or 1280x720) with Lanczos final 1080x1920 (or 1920x1080). A *.partial.mp4 is NOT a deliverable. The final MP4 and matching *.render.json appear only after QC.
+- A growing/stable file is not evidence of completion. Only report stages observed in logs. Final status is accepted after the supervised worker exits and deliverables validate. No publication is implied by render completion.

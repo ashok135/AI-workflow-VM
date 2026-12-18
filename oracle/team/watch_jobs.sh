@@ -3,6 +3,8 @@ set -euo pipefail
 shopt -s nullglob
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/_ssh_common.sh"
+exec 8>/home/opc/team/.watch_jobs.lock
+flock -n 8 || exit 0
 
 set -a
 source /home/opc/.hermes/.env
@@ -14,12 +16,13 @@ for f in /home/opc/team/active_jobs/*; do
   [ -f "$f" ] || continue
   IFS='|' read -r VM JOB_ID STARTED < "$f"
   validate_vm "$VM" || continue
+  [[ "$JOB_ID" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || continue
   JOB_DIR="/data/workspace/jobs/$JOB_ID"
 
   read -r -d '' WATCH_SCRIPT << EOF || true
 JOB_DIR='$JOB_DIR'
 PID=\$(cat "\$JOB_DIR/run.pid" 2>/dev/null || true)
-if [ -n "\$PID" ] && ps -p "\$PID" >/dev/null 2>&1; then
+if [ -n "\$PID" ] && [ -r "/proc/\$PID/cmdline" ] && tr '\0' ' ' < "/proc/\$PID/cmdline" | grep -Fq -- "\$JOB_DIR/run.sh"; then
   echo 'RUNNING'
 elif [ -f "\$JOB_DIR/status.json" ]; then
   printf 'STATUS:%s\n' "\$(tr -d '\n' < "\$JOB_DIR/status.json")"
@@ -53,10 +56,11 @@ EOF
   if [ "$RC" -ne 0 ] || [ -z "$RES" ]; then
     NEXT_UNREACH=$(( ${UNREACH_CNT:-0} + 1 ))
     if [ "$PAST_DEADLINE" -eq 1 ] || [ "$NEXT_UNREACH" -ge 20 ]; then
-      TERMINAL=1
-      FINAL_STATE="stale_timeout"
-      BIZ_STATUS="failed_unreachable_timeout"
-      NOTES="Worker unreachable (${NEXT_UNREACH}x) or past deadline (${ELAPSED}s)"
+      # Unreachable is not proof that execution stopped. Keep tracking; never retry concurrently.
+      python3 /home/opc/team/jobs_ledger.py update-status --vm "$VM" --job-id "$JOB_ID" \
+        --state "ssh_unreachable" --business-status "unknown_execution" \
+        --notes "Worker unreachable past deadline; do not retry until termination is confirmed" --unreachable-delta 1 || true
+      continue
     else
       python3 /home/opc/team/jobs_ledger.py update-status \
         --vm "$VM" --job-id "$JOB_ID" \
@@ -66,10 +70,11 @@ EOF
     fi
   elif [ "$RES" = "RUNNING" ]; then
     if [ "$PAST_DEADLINE" -eq 1 ]; then
-      TERMINAL=1
-      FINAL_STATE="stale_timeout"
-      BIZ_STATUS="failed_timeout"
-      NOTES="Worker process exceeded max runtime (${ELAPSED}s)"
+      # New workers have a local process-group supervisor. Legacy workers may still be alive.
+      python3 /home/opc/team/jobs_ledger.py update-status --vm "$VM" --job-id "$JOB_ID" \
+        --state "running" --business-status "overdue_requires_inspection" \
+        --notes "Still alive after ${ELAPSED}s; NOT terminal, do not retry or pull partial output" || true
+      continue
     else
       python3 /home/opc/team/jobs_ledger.py update-status \
         --vm "$VM" --job-id "$JOB_ID" \
@@ -119,7 +124,7 @@ except Exception as e:
     MSG="[$VM -> $JOB_ID] state=$FINAL_STATE business=$BIZ_STATUS verified=$VERIFIED_INT | $NOTES"
     NOTIFIED=0
     if [ -n "${TELEGRAM_BOT_TOKEN:-}" ] && [ -n "${CHAT_ID:-}" ]; then
-      RESP="$(curl -sf -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+      RESP="$(curl --max-time 15 -sf -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
         -d "chat_id=${CHAT_ID}" --data-urlencode "text=${MSG}" || true)"
       if echo "$RESP" | grep -q '"ok":true'; then
         NOTIFIED=1

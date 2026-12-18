@@ -98,6 +98,11 @@ await page.evaluate(async (data) => {
 }, timings);
 
 const canvasOk = await page.evaluate(() => {
+  // Re-render frame 0 immediately before readback. With
+  // preserveDrawingBuffer: false the canvas back-buffer is invalidated by
+  // compositor presentation between evaluates, which can make readPixels
+  // report an empty canvas even though the scene rendered fine.
+  if (typeof window.renderAtTime === 'function') window.renderAtTime(0);
   const c = document.querySelector('canvas');
   if (!c) return { ok: false, reason: 'No <canvas> element found' };
   const gl = c.getContext('webgl2') || c.getContext('webgl');

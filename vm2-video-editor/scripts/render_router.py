@@ -9,9 +9,16 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+import os
+import uuid
 
 sys.path.insert(0, "/data/workspace/video-editor")
 from tts_and_qc import qc_verify_mp4
+from generation_contract import verify, digest
+
+
+def run_bounded(command, **kwargs):
+    return subprocess.run(['timeout', '--kill-after=15s', '1200s', *command], **kwargs)
 
 KAGGLE_PY = "/data/workspace/video-editor/.venv/bin/python"
 KAGGLE_RUNNER = "/data/workspace/video-editor/kaggle-gpu-engine/kaggle_gpu_runner.py"
@@ -32,8 +39,21 @@ def main():
     p.add_argument("--kaggle-work-dir", default="/tmp/kaggle-router-out")
     args = p.parse_args()
 
-    out_mp4 = Path(args.out)
+    final_mp4 = Path(args.out).resolve()
+    work_root = Path(args.input).resolve() if args.mode == 'web3d' else Path(args.input).resolve().parent
+    scene = work_root / args.html if args.mode == 'web3d' else Path(args.input).resolve()
+    receipt = verify(work_root, scene)
+    out_mp4 = final_mp4.with_name(final_mp4.stem + '.' + uuid.uuid4().hex + '.partial.mp4')
     out_mp4.parent.mkdir(parents=True, exist_ok=True)
+
+    def publish(qc):
+        verify(work_root, scene)
+        proof = {'author': 'agy', 'generation': receipt, 'sha256': digest(out_mp4), 'qc': qc}
+        receipt_path = final_mp4.with_suffix('.render.json')
+        temp_receipt = receipt_path.with_suffix('.json.tmp')
+        temp_receipt.write_text(json.dumps(proof, default=str, indent=2))
+        out_mp4.replace(final_mp4)
+        temp_receipt.replace(receipt_path)
 
     if args.mode == "blender":
         cmd = [
@@ -42,34 +62,37 @@ def main():
             "--out-dir", args.kaggle_work_dir,
             "--queue-timeout", str(args.queue_timeout),
         ]
-        res = subprocess.run(cmd, check=False)
+        res = run_bounded(cmd, check=False)
         if res.returncode == 0 and (Path(args.kaggle_work_dir) / "render.mp4").exists():
             subprocess.run(["cp", str(Path(args.kaggle_work_dir) / "render.mp4"), str(out_mp4)], check=True)
             qc = qc_verify_mp4(out_mp4, check_visual=True)
+            publish(qc)
             print(f"ROUTER_OK (kaggle): {out_mp4} {qc}")
             return
         print(f"Kaggle returned rc={res.returncode} (queued/unavailable) -> local Blender fallback")
-        subprocess.run(["blender", "--background", "--python", args.input, "--", "168", "80", str(out_mp4)], check=True)
+        run_bounded(["blender", "--background", "--python", args.input, "--", "168", "80", str(out_mp4)], check=True)
         qc = qc_verify_mp4(out_mp4, check_visual=True)
+        publish(qc)
         print(f"ROUTER_OK (local-blender): {out_mp4} {qc}")
         return
 
     # web3d (viral-16-styles Three.js HTML @ 720x1280 24fps -> Lanczos 1080x1920)
-    work_dir = Path(args.input)
-    frames_dir = work_dir / "frames"
+    work_dir = Path(args.input).resolve()
+    # Never reuse frames from earlier code revisions.
+    frames_dir = work_dir / ('frames-' + uuid.uuid4().hex)
     audio_file = work_dir / args.audio
-    rw, rh = ("1920", "1080") if args.aspect == "16:9" else ("1080", "1920")
+    rw, rh = ("1280", "720") if args.aspect == "16:9" else ("720", "1280")
     ow, oh = (1920, 1080) if args.aspect == "16:9" else (1080, 1920)
     env_vars = {"RENDER_WIDTH": rw, "RENDER_HEIGHT": rh, "RENDER_FPS": str(args.fps)}
     import os
     env = {**os.environ, **env_vars}
-    subprocess.run(
-        ["node", TEMPLATE_RENDER_MJS, args.html, "frames", args.timings],
+    run_bounded(
+        ["node", TEMPLATE_RENDER_MJS, args.html, frames_dir.name, args.timings],
         cwd=str(work_dir),
         env=env,
         check=True,
     )
-    subprocess.run(
+    run_bounded(
         [
             "ffmpeg", "-y", "-v", "error",
             "-framerate", str(args.fps),
@@ -84,7 +107,8 @@ def main():
         check=True,
     )
     qc = qc_verify_mp4(out_mp4, check_visual=True, expected_size=(ow, oh))
-    print(f"ROUTER_OK (web3d-{args.aspect}-lanczos): {out_mp4} {qc}")
+    publish(qc)
+    print(f"ROUTER_OK (web3d-{args.aspect}-lanczos): {final_mp4} {qc}")
 
 
 if __name__ == "__main__":

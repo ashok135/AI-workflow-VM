@@ -26,3 +26,12 @@ Always wake, delegate, and verify using the scripts in `/home/opc/team/`:
 6. Pull deliverables back to Oracle (`/home/opc/videos/<slug>.mp4` + `<slug>_thumb.jpg`). Default format is **vertical `9:16`**; use **`16:9` horizontal (`--aspect 16:9`)** only when Ashok explicitly asks for long/horizontal.
 6. **Mandatory Visual Verification:** Confirm `ffprobe` AND inspect sample extracted PNG frames + thumbnail visually before sending/uploading.
 7. **Approval + Drive-Then-Clean Rule:** **Two-Mode Publish + Drive-Then-Clean Rule:** If brief is `publish_mode: auto` (scheduled daily cron or explicit direct publish), upload directly to YouTube `--privacy public` after `qc_verify_mp4` passes; otherwise (`manual`), send preview + wait for Ashok's approval. Always upload to Drive (`upload_to_drive.py`) before full `cleanup_job.sh`.
+
+## Completion and retry contract (2026-12-18)
+- Delegate through delegate_vm.sh; never launch a parallel unmanaged Hermes worker.
+- VM2 has a 2400-second local process-group supervisor; the watcher deadline is an observation threshold, not proof of worker termination.
+- Never retry while an old worker is alive or unreachable. Do not kill only run.pid; that can orphan Hermes/Chromium/ffmpeg children.
+- Read final status after the supervisor exits. Do not pull *.partial.mp4, interpret a stable size as done, or describe a moov error during encoding as permanent corruption.
+- Re-read job status before announcing permanent failure: a legacy job may complete late. Report measured phases only, not invented progress or estimates as facts.
+- AGY writes script/storyboard/scene via the guarded wrapper; Hermes/NVIDIA only orchestrates. A missing AGY/render receipt is a failure, never an invitation to author code directly.
+- Verified completed jobs lose their active marker after successful notification. Cleanup removes only heavy temporary frames/TTS, preserving final media, status, logs and ledger history. This does not erase conversation memory.
