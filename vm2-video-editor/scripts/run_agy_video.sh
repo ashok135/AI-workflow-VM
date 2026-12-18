@@ -7,7 +7,7 @@ PROMPT_FILE="${2:-}"
 shift 2 || true
 
 USE_SWARM=0
-MODEL_ARG="gemini-4-hydrogen-medium"
+MODEL_ARG="gemini-4-hydrogen-high"
 while [ $# -gt 0 ]; do
   case "$1" in
     --swarm) USE_SWARM=1; shift ;;

@@ -12,7 +12,7 @@ Complete infrastructure, orchestration scripts, role definitions, skills, cron s
 | :--- | :--- | :--- | :--- | :--- |
 | **Oracle (24/7)** | `140.245.199.53` (`hermusaget`) | **Nila** — 24/7 Coordinator, Cron Scheduler, NilaTrack Bridge (`:8787` via Caddy) | `nvidia/nemotron-3.5-super-vl-120b-a12b`, FB `step-5-preview`, `gemini-2.5-flash` | `/home/opc/team/`, `/home/opc/.hermes/cron/` |
 | **VM1** | `instabox-ai` | **Personal Assistant** + `@Beetle_juice135bot` Telegram Self-Bot | `gemini-3.5-flash-lite` / `nvidia/nemotron-3.5-super-vl-120b-a12b` | `/data/workspace/personal-assistant/`, `/data/home/beetlejuice-bot/` |
-| **VM2** | `bold-maple-7380` | **Video Editor & Renderer** (Runner: Hermes; Creator: `agy` ONLY) | `agy` (`gemini-4-hydrogen-medium` + Nano Banana), `render_router.py`, `tts_and_qc.py`, Kaggle T4, Lightning AI SSH | `/data/workspace/video-editor/`, `/data/home/.hermes/skills/` |
+| **VM2** | `bold-maple-7380` | **Video Editor & Renderer** (Runner: Hermes; Creator: `agy` ONLY) | `agy` (`gemini-4-hydrogen-high` + Nano Banana), `render_router.py`, `tts_and_qc.py`, Kaggle T4, Lightning AI SSH | `/data/workspace/video-editor/`, `/data/home/.hermes/skills/` |
 | **VM3** | `hemusyoutube` | **YouTube Manager** (`@deepminute-t6k` uploads, Drive, Sheets) | `yt-manager-flow`, `yt-thumbnail-studio` (`agy`-only) | `/data/workspace/youtube-manager/` |
 | **VM4** | `keen-comet-6631` | **n8n Workflow Manager** (`:5678`) | `n8n-manager-flow` | `/data/workspace/n8n-manager/` |
 

@@ -9,7 +9,7 @@ shift 3 || true
 
 USE_SWARM=0
 ASPECT_ARG=""
-MODEL_ARG="gemini-4-hydrogen-medium"
+MODEL_ARG="gemini-4-hydrogen-high"
 while [ $# -gt 0 ]; do
   case "$1" in
     --swarm) USE_SWARM=1; shift ;;

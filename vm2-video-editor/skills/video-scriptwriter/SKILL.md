@@ -56,7 +56,7 @@ Write two files:
 
 
 ## AGY SUPER-SCRIPT & 2-VOICE RULE
-- When `agy` (`nisha2001t@gmail.com`) has quota > 0%, run a fast single-shot `agy -p` pass (no `--swarm`) to sharpen the 0-3s hook, curiosity gaps, and kids-friendly storytelling.
+- When `agy` (`nisha2001t@gmail.com`) has quota > 0%, run a single-shot `agy -p --model gemini-4-hydrogen-high` pass (no `--swarm`) to sharpen the 0-3s hook, curiosity gaps, and kids-friendly storytelling.
 - Use **2 clear, distinct voices** from `tts_and_qc.VOICE_PROFILES`: `en-US-AndrewMultilingualNeural` (`+8%`) for crisp Shorts narration / Male speaker, and `en-US-AvaMultilingualNeural` (`+4%`) for warm Kids Long-Form / Female co-host.
 
 
