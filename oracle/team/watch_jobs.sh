@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+set -euo pipefail
+shopt -s nullglob
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/_ssh_common.sh"
+
+set -a
+source /home/opc/.hermes/.env
+set +a
+CHAT_ID="${TELEGRAM_ALLOWED_USERS%%,*}"
+NOW_TS="$(date +%s)"
+
+for f in /home/opc/team/active_jobs/*; do
+  [ -f "$f" ] || continue
+  IFS='|' read -r VM JOB_ID STARTED < "$f"
+  validate_vm "$VM" || continue
+  JOB_DIR="/data/workspace/jobs/$JOB_ID"
+
+  read -r -d '' WATCH_SCRIPT << EOF || true
+JOB_DIR='$JOB_DIR'
+PID=\$(cat "\$JOB_DIR/run.pid" 2>/dev/null || true)
+if [ -n "\$PID" ] && ps -p "\$PID" >/dev/null 2>&1; then
+  echo 'RUNNING'
+elif [ -f "\$JOB_DIR/status.json" ]; then
+  printf 'STATUS:%s\n' "\$(tr -d '\n' < "\$JOB_DIR/status.json")"
+else
+  echo 'MISSING_STATUS'
+fi
+EOF
+
+  RC=0
+  RES="$(ssh_retry_script "$VM" "$WATCH_SCRIPT" 2>/dev/null)" || RC=$?
+
+  LEDGER_JSON="$(python3 /home/opc/team/jobs_ledger.py get-job --vm "$VM" --job-id "$JOB_ID" 2>/dev/null || echo '{}')"
+  DEADLINE_AT="$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); print(d.get("deadline_at", 0))' "$LEDGER_JSON")"
+  UNREACH_CNT="$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); print(d.get("unreachable_count", 0))' "$LEDGER_JSON")"
+  DEFAULT_MAX_SEC=$([ "$VM" = "vm2" ] && echo 2700 || echo 900)
+  ELAPSED=$(( NOW_TS - ${STARTED:-$NOW_TS} ))
+  PAST_DEADLINE=0
+  if [ "${DEADLINE_AT:-0}" -gt 0 ] && [ "$NOW_TS" -gt "$DEADLINE_AT" ]; then
+    PAST_DEADLINE=1
+  elif [ "$ELAPSED" -gt "$DEFAULT_MAX_SEC" ]; then
+    PAST_DEADLINE=1
+  fi
+
+  TERMINAL=0
+  FINAL_STATE=""
+  BIZ_STATUS=""
+  VERIFIED_INT=0
+  DELIV_JSON="[]"
+  NOTES=""
+
+  if [ "$RC" -ne 0 ] || [ -z "$RES" ]; then
+    NEXT_UNREACH=$(( ${UNREACH_CNT:-0} + 1 ))
+    if [ "$PAST_DEADLINE" -eq 1 ] || [ "$NEXT_UNREACH" -ge 20 ]; then
+      TERMINAL=1
+      FINAL_STATE="stale_timeout"
+      BIZ_STATUS="failed_unreachable_timeout"
+      NOTES="Worker unreachable (${NEXT_UNREACH}x) or past deadline (${ELAPSED}s)"
+    else
+      python3 /home/opc/team/jobs_ledger.py update-status \
+        --vm "$VM" --job-id "$JOB_ID" \
+        --state "ssh_unreachable" --business-status "retrying_ssh" \
+        --notes "Transient SSH miss #${NEXT_UNREACH}" --unreachable-delta 1 || true
+      continue
+    fi
+  elif [ "$RES" = "RUNNING" ]; then
+    if [ "$PAST_DEADLINE" -eq 1 ]; then
+      TERMINAL=1
+      FINAL_STATE="stale_timeout"
+      BIZ_STATUS="failed_timeout"
+      NOTES="Worker process exceeded max runtime (${ELAPSED}s)"
+    else
+      python3 /home/opc/team/jobs_ledger.py update-status \
+        --vm "$VM" --job-id "$JOB_ID" \
+        --state "running" --business-status "in_progress" \
+        --notes "Heartbeat OK (${ELAPSED}s elapsed)" || true
+      continue
+    fi
+  elif [ "$RES" = "MISSING_STATUS" ]; then
+    TERMINAL=1
+    FINAL_STATE="failed_no_status"
+    BIZ_STATUS="failed_no_status"
+    NOTES="Worker process exited without writing status.json"
+  elif [[ "$RES" == STATUS:* ]]; then
+    RAW_JSON="${RES#STATUS:}"
+    PARSED="$(python3 -c '
+import json, sys
+try:
+    d = json.loads(sys.argv[1])
+    st = str(d.get("state", "failed")).strip() or "failed"
+    ver = 1 if d.get("verified") is True else 0
+    deliv = json.dumps(d.get("deliverables", []))
+    notes = str(d.get("notes", ""))[:400]
+    biz = d.get("business_status") or ("completed_verified" if (st == "done" and ver == 1) else st)
+    print(json.dumps({"state": st, "verified": ver, "deliverables": deliv, "notes": notes, "biz": biz}))
+except Exception as e:
+    print(json.dumps({"state": "failed", "verified": 0, "deliverables": "[]", "notes": f"Invalid status.json: {e}", "biz": "failed_invalid_json"}))
+' "$RAW_JSON")"
+    TERMINAL=1
+    FINAL_STATE="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["state"])' "$PARSED")"
+    BIZ_STATUS="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["biz"])' "$PARSED")"
+    VERIFIED_INT="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["verified"])' "$PARSED")"
+    DELIV_JSON="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["deliverables"])' "$PARSED")"
+    NOTES="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["notes"])' "$PARSED")"
+  fi
+
+  if [ "$TERMINAL" -eq 1 ]; then
+    python3 /home/opc/team/jobs_ledger.py update-status \
+      --vm "$VM" --job-id "$JOB_ID" \
+      --state "$FINAL_STATE" --business-status "$BIZ_STATUS" \
+      --verified "$VERIFIED_INT" --deliverables "$DELIV_JSON" --notes "$NOTES" || true
+
+    # Auto-prune heavy intermediate frames/tts_beats on VM2 once verified done (keeps final deliverables)
+    if [ "$VM" = "vm2" ] && [ "$FINAL_STATE" = "done" ] && [ "$VERIFIED_INT" -eq 1 ]; then
+      /home/opc/team/cleanup_job.sh "$VM" "$JOB_ID" --prune-temp >/dev/null 2>&1 || true
+    fi
+
+    MSG="[$VM -> $JOB_ID] state=$FINAL_STATE business=$BIZ_STATUS verified=$VERIFIED_INT | $NOTES"
+    NOTIFIED=0
+    if [ -n "${TELEGRAM_BOT_TOKEN:-}" ] && [ -n "${CHAT_ID:-}" ]; then
+      RESP="$(curl -sf -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+        -d "chat_id=${CHAT_ID}" --data-urlencode "text=${MSG}" || true)"
+      if echo "$RESP" | grep -q '"ok":true'; then
+        NOTIFIED=1
+      fi
+    else
+      NOTIFIED=1
+    fi
+
+    if [ "$NOTIFIED" -eq 1 ]; then
+      python3 /home/opc/team/jobs_ledger.py mark-notified --vm "$VM" --job-id "$JOB_ID" || true
+      rm -f "$f"
+    fi
+  fi
+done

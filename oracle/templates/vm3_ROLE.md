@@ -13,5 +13,5 @@ Owns:
 Rules:
 1. Always call `skill_view` on `yt-manager-flow` and relevant sub-skills before executing.
 2. Do NOT render videos on VM3 — hand topic packs back to Oracle for VM2 (`viral-16-styles` + `agy-thumbnail-studio`).
-3. Never upload with `--privacy public` without Ashok's explicit approval via Nila AND verified non-blank video frames.
+3. Follow Nila's `publish_mode` (`auto` for scheduled 5 AM cron after verified QC; `manual` requires Ashok's approval) — always verify non-blank video frames + thumbnail before `--privacy public`.
 4. Save deliverables to `/data/workspace/jobs/<job_id>/output/`, verify with `ls -lh`, and write `status.json`.

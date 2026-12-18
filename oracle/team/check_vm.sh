@@ -102,7 +102,25 @@ if [ "\$FAIL" -eq 0 ]; then
   echo "[OK] legacy paths clean"
 fi
 
-if [ "\$VM" = "vm4" ]; then
+if [ "\$VM" = "vm1" ]; then
+  if systemctl --user is-active beetlejuice-bot.service >/dev/null 2>&1; then
+    echo "[OK] beetlejuice-bot.service active"
+  else
+    echo "[WARN] beetlejuice-bot.service inactive"
+  fi
+elif [ "\$VM" = "vm2" ]; then
+  for bin in ffmpeg ffprobe node; do
+    command -v "\$bin" >/dev/null 2>&1 && echo "[OK] \$bin present" || { echo "[FAIL] \$bin missing"; FAIL=1; }
+  done
+  DISK_PCT=\$(df -P /data | awk 'NR==2 {gsub(/%/,"",\$5); print \$5}')
+  echo "[INFO] /data disk usage: \${DISK_PCT}%"
+  [ "\${DISK_PCT:-0}" -ge 90 ] && { echo "[FAIL] /data disk >= 90%"; FAIL=1; }
+  AGY_Q=\$(/data/home/.local/bin/agy usage 2>/dev/null | head -n 1 || echo "agy_err")
+  echo "[INFO] agy: \$AGY_Q"
+elif [ "\$VM" = "vm3" ]; then
+  [ -s /data/workspace/youtube-manager/context/content_tracker.csv ] && echo "[OK] content_tracker.csv present" || { echo "[FAIL] content_tracker.csv missing"; FAIL=1; }
+  ls /data/workspace/youtube-manager/*.json /data/workspace/youtube-manager/context/*.json 2>/dev/null | head -n 1 | grep -q . && echo "[OK] Google/YouTube credential json present" || echo "[WARN] Check YouTube/Drive credential json"
+elif [ "\$VM" = "vm4" ]; then
   if curl -sf http://127.0.0.1:5678/healthz >/dev/null 2>&1; then
     echo "[OK] n8n :5678/healthz ok"
   else

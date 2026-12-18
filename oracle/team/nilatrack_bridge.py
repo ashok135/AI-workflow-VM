@@ -162,15 +162,36 @@ def _probe_status_vm(vm: dict) -> dict:
             "activity": act, "task": task, "progress": prog, "uptime": uptime,
             "ram": ram, "disk": disk, "extra": extra[0] if extra else "", "logs": disp,
         }
-    except Exception:
+    except Exception as exc:
+        err_l = str(exc).lower()
+        is_sleep = any(k in err_l for k in ("administratively prohibited", "cooling it down", "timed out", "paused"))
         return {
             "id": vm["id"], "name": vm["name"], "role": vm["role"], "tier": vm["tier"],
             "host": vm["host"], "model": vm["model"], "connectivity": "unreachable",
-            "agentHealth": "unknown", "status": "sleeping", "activity": "sleeping",
-            "task": "Paused (30m idle) · Waiting for Wake", "progress": 0,
-            "uptime": "paused", "ram": "0/0 MB", "disk": "-", "extra": "", "logs": [],
+            "agentHealth": "unknown" if is_sleep else "unavailable",
+            "status": "sleeping" if is_sleep else "degraded",
+            "activity": "sleeping" if is_sleep else "degraded",
+            "task": "Paused (30m idle) · Waiting for Wake" if is_sleep else f"SSH/Auth error · {str(exc)[:60]}",
+            "progress": 0,
+            "uptime": "paused" if is_sleep else "error",
+            "ram": "0/0 MB", "disk": "-", "extra": "", "logs": [],
         }
 
+
+
+def _load_real_events() -> list:
+    ev_path = Path("/home/opc/team/events.jsonl")
+    if not ev_path.exists():
+        return []
+    out = []
+    for line in ev_path.read_text(encoding="utf-8", errors="ignore").splitlines():
+        if not line.strip():
+            continue
+        try:
+            out.append(json.loads(line))
+        except Exception:
+            pass
+    return out[-20:]
 
 def get_status_payload() -> dict:
     with _STATUS_LOCK:
@@ -189,7 +210,7 @@ def get_status_payload() -> dict:
                 "task": "Connected via Telegram @n8nashokbot",
             },
             "vms": vms,
-            "events": [],
+            "events": _load_real_events(),
         }
         _CACHE["status"] = {"ts": now, "data": payload}
         return payload

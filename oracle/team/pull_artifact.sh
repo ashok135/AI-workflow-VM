@@ -23,3 +23,4 @@ if [[ "$LOCAL_DEST" == *.mp4 ]]; then
     ssh_retry "$VM" "ffprobe -v error -show_entries format=duration,size -show_entries stream=codec_type,width,height -of compact $REMOTE_Q"
   fi
 fi
+python3 /home/opc/team/jobs_ledger.py record-event --id "$VM" --dir "to_boss" --task "Pulled $(basename "$LOCAL_DEST")" || true
