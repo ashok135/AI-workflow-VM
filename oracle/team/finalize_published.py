@@ -19,7 +19,9 @@ SAFE_ID = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]*$')
 
 def remote(vm, command):
     result = subprocess.run(['ssh', '-n', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', vm, command],
-                            capture_output=True, text=True, timeout=35, check=True)
+                            capture_output=True, text=True, timeout=35)
+    if result.returncode:
+        raise RuntimeError(f'{vm} command failed ({result.returncode}): {result.stderr[-1000:]}')
     return result.stdout
 
 

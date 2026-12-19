@@ -63,15 +63,35 @@ class CleanupTests(unittest.TestCase):
 
     def test_published_media_removed_but_audit_preserved(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp); job = root/'video'; job.mkdir()
+            root = Path(tmp)/'jobs'; root.mkdir(); job = root/'video'; job.mkdir()
+            work_root = Path(tmp)/'work'; work_root.mkdir()
+            work = work_root/'video-gen'; work.mkdir()
+            (work/'frames-a').mkdir(); (work/'frames-a/frame.png').write_bytes(b'frame')
+            (work/'script.md').write_text('retain code')
+            shared = Path(tmp)/'shared'; shared.mkdir(); (shared/'library.txt').write_text('shared')
+            if os.name != 'nt':
+                (work/'node_modules').symlink_to(shared, target_is_directory=True)
             (job/'output').mkdir(); video = job/'output/video.mp4'; video.write_bytes(b'video')
             (job/'frames-a').mkdir(); (job/'frames-a/frame.png').write_bytes(b'frame')
             status = job/'status.json'; status.write_text(json.dumps({'state':'done','verified':True,'deliverables':[str(video)]}))
             (job/'run.log').write_text('done')
-            cleaner.cleanup(job, '--after-upload', root, self.proof)
+            cleaner.cleanup(job, '--after-upload', root, self.proof, work_root)
             self.assertFalse(video.exists()); self.assertFalse((job/'frames-a').exists())
+            self.assertFalse((work/'frames-a').exists()); self.assertTrue((work/'script.md').exists())
+            self.assertTrue((shared/'library.txt').exists())
             self.assertTrue(status.exists()); self.assertTrue((job/'run.log').exists())
             self.assertEqual(json.loads((job/'cleanup.json').read_text())['mode'], '--after-upload')
+
+    def test_completed_render_prunes_external_frames_but_keeps_video(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)/'jobs'; root.mkdir(); job = root/'video'; job.mkdir()
+            work_root = Path(tmp)/'work'; work_root.mkdir()
+            work = work_root/'video-gen'; work.mkdir()
+            (work/'frames-a').mkdir(); (work/'frames-a/frame.png').write_bytes(b'frame')
+            (job/'output').mkdir(); video = job/'output/video.mp4'; video.write_bytes(b'video')
+            (job/'status.json').write_text(json.dumps({'state':'done','verified':True,'deliverables':[str(video)]}))
+            cleaner.cleanup(job, '--prune-temp', root, work_root=work_root)
+            self.assertFalse((work/'frames-a').exists()); self.assertTrue(video.exists())
 
     def test_failed_media_removed_without_deleting_status(self):
         with tempfile.TemporaryDirectory() as tmp:

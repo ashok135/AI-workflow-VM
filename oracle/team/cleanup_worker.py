@@ -29,7 +29,7 @@ def _publication(proof):
             raise ValueError('Invalid publication URL')
 
 
-def cleanup(job, mode, jobs_root='/data/workspace/jobs', proof=None):
+def cleanup(job, mode, jobs_root='/data/workspace/jobs', proof=None, work_root=None):
     root = Path(jobs_root).resolve()
     original = Path(job)
     if original.is_symlink():
@@ -56,32 +56,47 @@ def cleanup(job, mode, jobs_root='/data/workspace/jobs', proof=None):
     else:
         raise ValueError('Unknown cleanup mode')
 
+    roots = [job]
+    if work_root is None and str(jobs_root) == '/data/workspace/jobs':
+        work_root = '/data/workspace/video-editor/work'
+    if work_root:
+        work_base = Path(work_root).resolve()
+        for name in (job.name, job.name + '-gen'):
+            work = work_base / name
+            if work.is_symlink():
+                raise ValueError('Symlink work directory is unsafe')
+            if work.is_dir():
+                if work.resolve().parent != work_base:
+                    raise ValueError('Work directory escaped root')
+                roots.append(work)
     removed = []
-    for current, dirs, files in os.walk(job, topdown=True, followlinks=False):
-        parent = Path(current)
-        for name in list(dirs):
-            path = parent / name
-            if path.is_symlink():
-                raise ValueError('Symlink directory in job')
-            if name in ('frames', 'tts_beats') or name.startswith('frames-'):
-                if mode == '--prune-temp' and any(d == path or d.is_relative_to(path) for d in deliverables):
-                    raise ValueError('Intermediate overlaps deliverable')
-                dirs.remove(name)
-                removed.append(path)
-        if mode != '--prune-temp':
-            for name in files:
+    for scan_root in roots:
+        for current, dirs, files in os.walk(scan_root, topdown=True, followlinks=False):
+            parent = Path(current)
+            for name in list(dirs):
                 path = parent / name
-                if path.suffix.lower() in MEDIA_SUFFIXES:
-                    if path.is_symlink():
-                        raise ValueError('Symlink media in job')
+                if path.is_symlink():
+                    dirs.remove(name)  # Never follow or remove shared dependency links.
+                    continue
+                if name in ('frames', 'tts_beats') or name.startswith('frames-'):
+                    if mode == '--prune-temp' and any(d == path or d.is_relative_to(path) for d in deliverables):
+                        raise ValueError('Intermediate overlaps deliverable')
+                    dirs.remove(name)
                     removed.append(path)
+            if mode != '--prune-temp':
+                for name in files:
+                    path = parent / name
+                    if path.suffix.lower() in MEDIA_SUFFIXES:
+                        if path.is_symlink():
+                            raise ValueError('Symlink media in job')
+                        removed.append(path)
     for path in sorted(removed, key=lambda p: len(p.parts), reverse=True):
         if path.is_dir():
             shutil.rmtree(path)
         else:
             path.unlink(missing_ok=True)
     if mode != '--prune-temp':
-        (job / 'cleanup.json').write_text(json.dumps({'mode': mode, 'removed': [str(p.relative_to(job)) for p in removed],
+        (job / 'cleanup.json').write_text(json.dumps({'mode': mode, 'removed': [str(p.relative_to(job)) if p.is_relative_to(job) else str(p) for p in removed],
                                                        'publication': proof if mode == '--after-upload' else None}, indent=2))
     return removed
 

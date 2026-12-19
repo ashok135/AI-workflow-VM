@@ -161,7 +161,23 @@ except Exception as e:
         fi
       fi
       if [ "$CLEAN_OK" -eq 1 ]; then
+        rm -f "/home/opc/team/cleanup_alerts/${VM}_${JOB_ID}"
         rm -f "$f"
+      else
+        mkdir -p /home/opc/team/cleanup_alerts
+        ALERT="/home/opc/team/cleanup_alerts/${VM}_${JOB_ID}"
+        if [ ! -f "$ALERT" ]; then
+          ALERT_MSG="[$VM -> $JOB_ID] Local media cleanup pending; status is $BIZ_STATUS. Retrying automatically; check watcher logs if it persists."
+          if [ -n "${TELEGRAM_BOT_TOKEN:-}" ] && [ -n "${CHAT_ID:-}" ]; then
+            ALERT_RESP="$(curl --max-time 15 -sf -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+              -d "chat_id=${CHAT_ID}" --data-urlencode "text=${ALERT_MSG}" || true)"
+            if echo "$ALERT_RESP" | grep -q '"ok":true'; then
+              touch "$ALERT"
+            fi
+          else
+            touch "$ALERT"
+          fi
+        fi
       fi
     fi
   fi
