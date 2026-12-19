@@ -8,6 +8,9 @@ metadata:
     tags: [video-editor, orchestrator, agy, antigravity, swarm, nano-banana, threejs, viral-16-styles, ffmpeg, vm2]
 ---
 
+## Preschool long-form override
+For a scheduled or requested children's landscape story include PROFILE: preschool in the AGY prompt. This overrides Shorts, Ana voice, portrait captions and generic CTA defaults. Use the single-agent High wrapper in a fresh directory. It creates the sealed scene, then automatically runs preschool_audio.py (local af_bella narration, soft original instrumental phrases, pause cues, measured beat timing and estimated word timestamps). Do not repeat TTS or mix a second soundtrack. Use scene_full.html and the generated timings_full.json and audio_full_mixed.wav with web3d --aspect 16:9. Check the actual runtime against the brief, review opening, prediction pauses and ending for natural motion, legible captions and clear speech before publishing. No separate preview render. Keep the required thumbnail separate.
+
 ## Runtime contract (takes precedence over older examples)
 - Hermes/NVIDIA orchestrates only. AGY writes the narration, storyboard, and scene source together using run_agy_video.sh in a NEW generation directory. Required handoff files: script.md, storyboard.json, scene_full.html (or Blender scene.py). Never copy creative templates into that directory first; give AGY reference paths in the prompt.
 - The wrapper writes agy_receipt.json only after successful AGY exit. Never fabricate/edit that receipt. render_router.py checks all recorded hashes before and after rendering. TTS timings/audio may be created afterward, but do not modify creative files.

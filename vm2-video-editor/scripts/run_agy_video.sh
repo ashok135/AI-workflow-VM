@@ -40,6 +40,7 @@ if find . -maxdepth 1 -type f \( -name '*.html' -o -name '*.py' -o -name '*.js' 
   echo 'Use a fresh generation directory: creative input files already exist' >&2
   exit 12
 fi
+PRESCHOOL_AUDIO=0
 PROMPT_TEXT="$(cat "$PROMPT_FILE")"
 if [[ "$PROMPT_TEXT" == /swarm* ]]; then
   echo 'AGY single-agent mode: removing embedded /swarm directive' >&2
@@ -48,6 +49,18 @@ fi
 PROMPT_TEXT+=$'\nMANDATORY HANDOFF: Generate script.md (final narration), storyboard.json (valid JSON), and all scene source in this directory. Do not render video, run ffmpeg, or change shared tools. Finish code generation and exit. The deterministic runner handles TTS/render/QC separately.'
 PROMPT_TEXT+=$'\nUse one AGY agent only. Do not invoke /swarm or spawn workers. Complete the three creative files in one bounded pass.'
 PROMPT_TEXT+=$'\n'
+if grep -Eiq 'PROFILE:[[:space:]]*preschool|16:9|long[- ]form|horizontal|1920x1080' <<< "$PROMPT_TEXT" && grep -Eiq 'preschool|kids|children|toddler' <<< "$PROMPT_TEXT"; then
+  PROMPT_TEXT+="$(cat <<'END_PRESCHOOL_BRIEF'
+PRESCHOOL STORY (16:9 long form only; replaces all Shorts, CTA and vertical layout defaults).
+Make an original musical story for ages 3-5, not a replica of any show. One everyday discovery, one emotion, one observable lesson. Default recurring friends: Pip, a round turquoise otter with a mustard scarf, and Dot, a small coral beetle. Preserve silhouettes, colors, scale and eye lines. No borrowed characters, melodies or lyrics.
+Open in action: a toy boat tips; Pip wants to carry Dot across a puddle. Show a prediction, a gentle failed attempt, a changed strategy and a visible success. Adapt the situation to the requested topic. Repeat a short original spoken rhythm three times with changing actions. Give two real choices with 2-3 seconds to answer. End by applying the lesson and returning to the opening image. No sales pitch. Use concrete short sentences and kind, unhurried narration.
+For 3-4 min aim for 24-32 beats, about 360-415 spoken words total. Write storyboard.json as a JSON array of objects with id, narration (plain English), pause (seconds after speech, 0.3-3), cue (bell, pop or none), action and camera. Keep script.md identical in spoken content.
+Build scene_full.html using local Three.js, reusable low-poly articulated rigs, soft contact shadows and rounded geometry. Prefer actual mesh movement over still-image pans. Establish the room, cut to hands and objects, then show reaction. Animate anticipation, weight transfer, contact and settling. Anchor feet and grasped props; gaze precedes reach. Blink asynchronously, use small cheek and ear motions, no wide frozen grins. Narrator offscreen; no random mouth flapping. Gentle camera arcs, no flashes or frantic cuts. Reuse geometry and materials; avoid expensive postprocessing.
+Implement window.setTimings(data) and window.renderAtTime(t) in seconds. data.beats contains each storyboard object plus start, speech_end and end. Derive poses deterministically from beat and local time, not wall clock. Hold reactions during pauses. Use data.words (estimated global start/end/text) for stable phrase captions, not lip sync. Sentence case, 30px at 1280x720, short centered phrases, two lines maximum, dark backing, 8% margins, clear during silence. Keep faces and action above captions. Do not generate audio or render; the external audio runner handles voice, original instrumental motifs and cues.
+END_PRESCHOOL_BRIEF
+)"
+  PRESCHOOL_AUDIO=1
+elif ! grep -Eiq '16:9|long[- ]form|horizontal|1920x1080' <<< "$PROMPT_TEXT"; then
 PROMPT_TEXT+="$(cat <<'DEEP_MINUTE'
 DeepMinute creative direction for original explainers:
 - Shorts: show a concrete visual puzzle in the first second. Let viewers predict what happens, demonstrate the mechanism, then replay the opening with the answer visible. Build a recurring series around one audience promise. If inviting a subscription, tie it to a specific related question after the reveal, not a generic request.
@@ -59,6 +72,7 @@ DeepMinute creative direction for original explainers:
 - Group captions by spoken meaning (usually 2-4 words), never strand articles or split a name. Use actual word timestamps, clear on silence, and highlight one word by color without changing its size. Reserve explicit spaces between words. Fit at most two lines, centered within the caption region, with a dark backing. Never drop narration words to fit. Check the longest phrase and every beat transition in the scene code.
 DEEP_MINUTE
 )"
+fi
 
 CMD=(
   /data/home/.local/bin/agy
@@ -82,5 +96,8 @@ if [ "$RC" -ne 0 ]; then
 fi
 if [ "$RC" -eq 0 ]; then
   python3 /data/workspace/video-editor/generation_contract.py "$JOB_DIR" "$MODEL_ARG"
+  if [[ "${PRESCHOOL_AUDIO:-0}" == 1 ]]; then
+    timeout 360 /data/workspace/video-editor/.venv/bin/python /data/workspace/video-editor/preschool_audio.py "$JOB_DIR"
+  fi
 fi
 exit "$RC"

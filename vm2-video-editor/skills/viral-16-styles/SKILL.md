@@ -8,6 +8,9 @@ metadata:
 description: "16 Viral 3D/2.5D/2D Animation Styles & Channel-Clone Style Bible Workflow (Rick's Clips, Vox, EngineeredWithin, PixelatePast, Zelva Studio, Zack D. Films, Fern, All Answers, Mythological Shadow-Puppet, CGP Grey, Guldies, Paint Explainer, MinutePhysics, aimkid, Three D Series, plus Custom Channel Clone) using Three.js WebGL SwiftShader, shot-director, still-to-film, rea-video, and watch."
 ---
 
+## Preschool long-form override
+For a scheduled or requested children's landscape story include PROFILE: preschool in the AGY prompt. This overrides Shorts, Ana voice, portrait captions and generic CTA defaults. Use the single-agent High wrapper in a fresh directory. It creates the sealed scene, then automatically runs preschool_audio.py (local af_bella narration, soft original instrumental phrases, pause cues, measured beat timing and estimated word timestamps). Do not repeat TTS or mix a second soundtrack. Use scene_full.html and the generated timings_full.json and audio_full_mixed.wav with web3d --aspect 16:9. Check the actual runtime against the brief, review opening, prediction pauses and ending for natural motion, legible captions and clear speech before publishing. No separate preview render. Keep the required thumbnail separate.
+
 ## Short-form direction for the AGY brief
 DeepMinute creative direction for original explainers:
 - Shorts: show a concrete visual puzzle in the first second. Let viewers predict what happens, demonstrate the mechanism, then replay the opening with the answer visible. Build a recurring series around one audience promise. If inviting a subscription, tie it to a specific related question after the reveal, not a generic request.
