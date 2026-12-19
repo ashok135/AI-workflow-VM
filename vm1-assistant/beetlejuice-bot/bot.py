@@ -445,16 +445,62 @@ def sanitize_reply(text: str) -> str:
     return text.strip()
 
 
+CALL_NOW = re.compile(
+    r"\b(?:urgent(?:ly)?|emerg[ea]nc+y+|emrgency|emerjency|emberjy|emergncy|"
+    r"avasara\w*|avasar\w*|accident|ambulance|bleeding|unconscious|hospital|"
+    r"call\s+ashok|call\s+(?:me\s+)?(?:now|immediately)|sos|help me now|"
+    r"can't breathe|cannot breathe|chest pain|in danger|on fire|police)\b|அவசர|விபத்து|ஆபத்து",
+    re.I,
+)
+
+
+def urgent_reply(text, sender, sender_id):
+    """Alert Ashok before any model or GIF request; never promise delivery."""
+    if not CALL_NOW.search(re.sub(r"\b(?:not (?:an? )?|no )(?:urgent|emergency)\b", "", text, flags=re.I)):
+        return None
+    try:
+        result = http_post_json(
+            f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",
+            {"chat_id": next(iter(DEFAULT_OWNER_IDS)), "disable_notification": False,
+             "text": f"Urgent message from {sender} ({sender_id})\n{text[:500]}"},
+            timeout=6,
+        )
+        if not result.get("ok"):
+            raise ValueError("Telegram did not accept alert")
+    except Exception as exc:
+        LOG.error("Urgent Telegram alert failed: %s", type(exc).__name__)
+    if re.search("[஀-௿]", text):
+        return "ஆபத்து என்றால் உடனே உள்ளூர் அவசர சேவையை அழைக்கவும். அசோக்கை நேரடியாக அழைக்கவும். பதிலுக்காகக் காத்திருக்க வேண்டாம்."
+    if re.search(r"avasar|pannu|\bda\b|anna\b", text, re.I):
+        return "Danger-na emergency services-ku first call pannunga. Ashok-ku direct-a call pannunga, reply-ku wait panna vendam."
+    return "Please call Ashok directly now. If anyone’s in danger, call local emergency services first. Don’t wait for a reply."
+
+
+def gym_today():
+    import subprocess
+    try:
+        result = subprocess.run(
+            ["python3", "/data/workspace/personal-assistant/lifetraker/lifetraker_client.py", "snapshot"],
+            capture_output=True, text=True, timeout=10, check=True,
+        )
+        data = json.loads(result.stdout)
+        workout = data["workout"]
+        exercises = workout["exercises"]
+        done = sum(e.get("done") is True for e in exercises)
+        lines = [f"{data['date']} · {workout.get('focus') or 'Gym'} — {done}/{len(exercises)} done"]
+        for exercise in exercises:
+            mark = "✓" if exercise.get("done") is True else "•"
+            lines.append(f"{mark} {exercise['name']}  {exercise.get('sets', '?')} × {exercise.get('reps', '?')}")
+        return "\n".join(lines)[:3900]
+    except Exception as exc:
+        LOG.warning("Workout lookup failed: %s", type(exc).__name__)
+        return "I couldn't load your workout right now. Try /gym again in a minute."
+
+
 def _safe_lang_fallback(lang_hint: str, mood: str) -> str:
-    if lang_hint == "tamil":
-        return "இரு டா, கொஞ்சம் பிஸியா இருக்கேன் — அப்புறம் பேசுறேன்!" if mood != "serious" else "அவசரம்னா உடனே கால் பண்ணு டா!"
-    if lang_hint == "tanglish":
-        return "Iru da, konjam work-la iruken — enna matter sollu?" if mood != "serious" else "Dei avasaram na udane call pannu da!"
-    if lang_hint == "kn":
-        return "Swalpa work ide guru, aamele mathadona — en samachara?" if mood != "serious" else "Urgent idre call maadu!"
-    if lang_hint == "hi":
-        return "Thoda kaam mein hoon bro, kya scene hai?" if mood != "serious" else "Urgent ho toh turant call karo!"
-    return "In the middle of something right now, what's up bro?" if mood != "serious" else "Sounds urgent — call me right away!"
+    if mood == "serious":
+        return "Please call Ashok directly if this can't wait."
+    return {"tamil": "அசோக்கிடம் என்ன சொல்லணும்?", "tanglish": "Ashok kitta enna sollanum?"}.get(lang_hint, "What should I pass on to Ashok?")
 
 
 def parse_structured_reply(raw: str, user_text: str, lang_hint: str) -> tuple[str, str, bool, str, str]:
@@ -598,12 +644,11 @@ def ask_ai(
         roast_pts = "\n".join(f"- {x}" for x in friend.get("roast_material", [])) or "- Close friend banter"
         style = friend.get("safe_roast_style", "Playful Tamil Nadu buddy banter.")
         system_prompt = (
-            "You are replying as Ashok Kumar (a Tamil guy from Tamil Nadu now in Bengaluru) texting his close friend directly on Telegram.\n"
+            "You help Ashok with Telegram replies. Be honest if asked who is replying. Never invent his location, availability or plans.\n"
             f"Current time: {now_ist} | Detected message language hint: {lang_hint}\n"
             f"Friend in this chat: {fname} ({friend.get('relationship', 'friend')})\n"
             f"{fname}'s inside jokes (use lightly when relevant, never force them):\n{roast_pts}\n"
             f"Style: {style}\n"
-            f"My real background & details (use naturally so you sound like me, never dump as a list):\n{about_ctx}\n"
             f"Safe status updates I added:\n{taught}\n\n"
             "AUTO LANGUAGE SWITCHING (CRITICAL — MATCH CURRENT MESSAGE LANGUAGE ONLY):\n"
             f"- The sender's CURRENT message language is `{lang_hint}`. ALWAYS reply in `{lang_hint}` — even if earlier messages in history were in another language!\n"
@@ -614,10 +659,6 @@ def ask_ai(
             "NATURAL HUMAN TEXTING RULES (SOUND LIKE REAL ASHOK, NOT A BOT):\n"
             "- Text like a real 25-year-old dev buddy on Telegram: short, direct, spontaneous, 5-18 words per reply, zero robotic greetings or generic 'stuck in work' excuses.\n"
             "- Actually respond to the specific thing they just said and keep the banter moving naturally.\n"
-            "- STRICTLY BANNED: NEVER say 'macha'! In normal chats, speak as me ('I / me') matching my real work/details above.\n"
-            "- SERIOUS / CAN'T-HANDLE ESCALATION: ONLY if it is genuinely serious, urgent, or something you truly cannot confirm/handle, say cleanly: \"I'll inform Ashok — he'll get back to you. If it's urgent, call him directly.\"\n"
-            "- MIRROR FRIEND ENERGY (NO AI POLITENESS): Never act like a polite AI or lecture them. If a verified friend scolds, roasts, or uses cuss words/rough slang (e.g. Tamil/English/Kannada/Telugu bad words), clap back directly with raw, unfiltered buddy slang and matching bad words in the same language (only avoid real threats or hate speech). If they talk normal, keep it chill and natural.\n"
-            "- NO FAKE MEETUPS: Never agree to step out right now ('coming down') — stall playfully ('stuck on something right now, where are you heading?').\n"
             "- Plain text only, zero markdown/bullets.\n\n"
             "MOOD & LIGHT GIF DISCIPLINE:\n"
             "Moods: chat | roast | eyeroll | sus | laugh | facepalm | serious\n"
@@ -632,20 +673,20 @@ def ask_ai(
             else "Unknown or professional contact."
         )
         system_prompt = (
-            "You ARE Ashok Kumar replying directly on Telegram (1st person 'I / me'). NEVER say you are a bot, AI, Beetle Juice, or Ashok's assistant, and NEVER refer to Ashok in 3rd person ('I'll tell Ashok', 'Ashok is busy').\n"
+            "You help Ashok with Telegram replies. Be honest if asked who is replying. Never invent his location, availability or plans.\n"
             f"Current time: {now_ist} | Detected language hint: {lang_hint}\n"
             f"Contact status: {rel_hint}\n"
-            "Public context: I'm Ashok, from Tamil Nadu, based in Bengaluru, working in WordPress/web dev.\n"
-            f"My own status notes:\n{taught}\n\n"
             "LANGUAGE + PRIVACY RULES:\n"
             "- Speak English by default unless the sender actually writes in Telugu, Tamil, Kannada, Hindi, or Malayalam (script or Romanized) — then match their exact language naturally.\n"
             "- Reply like a real person texting: 1-2 short plain-text sentences (NO markdown bold, NO bullets, NO 'macha').\n"
             "- NEVER leak private projects, API keys, roadmaps, or personal data to unknown contacts.\n"
-            f"Background summary (for realistic tone only — never expose private keys/unconfirmed projects):\n{about_ctx[:900]}\n"
-            "- If it is serious, urgent, or something you cannot answer/handle, reply cleanly: \"I'll inform Ashok and he'll get back to you. If it's urgent, please call him directly.\"\n"
-            "- For genuine emergencies, tell them to call directly or dial 112 immediately."
         )
 
+    system_prompt += (
+        "Answer the last message directly. Match its language and warmth, without forced slang or repeated greetings. "
+        "Use a specific detail from the conversation. Ask one question only if needed. "
+        "Do not promise a callback or claim you called someone. Never joke when someone is distressed."
+    )
     hist_key = (chat_id, active_friends)
     history = CHAT_HISTORY.setdefault(hist_key, [])
     history.append({"role": "user", "content": f"{sender_name}: {user_text}"})
@@ -671,12 +712,7 @@ def ask_ai(
             mood = "serious" if URGENT_RE.search(user_text) else "chat"
             ai_wants_gif = False
             mood_reason = "fallback handler"
-            if lang_hint == "tamil":
-                reply = "இரு டா, கொஞ்சம் பிஸியா இருக்கேன் — அப்புறம் பேசுறேன்!" if mood != "serious" else "அவசரம்னா உடனே கால் பண்ணு டா, இல்லனா 112 கூப்பிடு!"
-            elif lang_hint == "tanglish":
-                reply = "Iru da, konjam work-la maatikitten — enna matter sollu?" if mood != "serious" else "Dei avasaram na udane call pannu da, illana 112-ku call pannu!"
-            else:
-                reply = "Give me two mins da, stuck in work — what's up?" if mood != "serious" else "Hey bro, sounds urgent — call me right away or dial 112!"
+            reply = _safe_lang_fallback(lang_hint, mood)
         else:
             detected_lang, mood, ai_wants_gif, mood_reason, reply = parse_structured_reply(raw, user_text, lang_hint)
             if URGENT_RE.search(user_text):
@@ -690,7 +726,7 @@ def ask_ai(
             )
         history.append({"role": "assistant", "content": reply})
     else:
-        reply = sanitize_reply(raw) if raw else "Hey, caught up with something right now — I'll ping you back shortly."
+        reply = sanitize_reply(raw) if raw else _safe_lang_fallback(lang_hint, mood)
         history.append({"role": "assistant", "content": reply})
 
     latency_ms = int((time.time() - t0) * 1000)
@@ -830,6 +866,9 @@ def maybe_notify_unknown(state: dict, from_id: int | None, username: str | None,
 
 
 def handle_owner_dm(msg: dict, state: dict) -> str:
+    if (msg["chat"].get("type") == "private" and msg["from"]["id"] in DEFAULT_OWNER_IDS
+            and re.fullmatch(r"/gym|(?:today.s |my )?(?:gym|workout)(?: plan| today)?[?]?", (msg.get("text") or "").strip(), re.I)):
+        return gym_today()
     chat_id = msg["chat"]["id"]
     text = (msg.get("text") or "").strip()
 
@@ -1043,7 +1082,7 @@ def main():
                     from_user = msg.get("from", {})
                     from_id = from_user.get("id")
                     username = from_user.get("username")
-                    text = (msg.get("text") or "").strip()
+                    text = (msg.get("text") or msg.get("caption") or "").strip()
 
                     if not text:
                         continue
@@ -1053,6 +1092,10 @@ def main():
                         continue
 
                     sender_name = from_user.get("first_name", "Friend")
+                    urgent = urgent_reply(text, sender_name, from_id)
+                    if urgent:
+                        send_reply(chat_id, urgent, state, bc_id=bc_id)
+                        continue
                     record_sender(state, from_id, username, sender_name, text)
                     save_state(state)
 
@@ -1075,8 +1118,8 @@ def main():
                         prefix = "⚠️ Urgent DM" if (meta.get("mood") == "serious" or URGENT_RE.search(text)) else "📩 DM for you"
                         try:
                             send_reply(933397101, f"{prefix} from {sender_name} (id={from_id}):\n\"{text[:350]}\"\nBot replied: {reply[:200]}", state)
-                        except Exception:
-                            pass
+                        except Exception as exc:
+                            LOG.warning("Owner relay failed: %s", type(exc).__name__)
 
                 elif "message" in upd:
                     msg = upd["message"]
@@ -1094,10 +1137,14 @@ def main():
                             out = handle_owner_dm(msg, state)
                             send_reply(chat_id, out, state)
                     else:
-                        text = (msg.get("text") or "").strip()
+                        text = (msg.get("text") or msg.get("caption") or "").strip()
                         if not text:
                             continue
                         sender_name = from_user.get("first_name", "User")
+                        urgent = urgent_reply(text, sender_name, from_id) if msg["chat"].get("type") == "private" else None
+                        if urgent:
+                            send_reply(chat_id, urgent, state)
+                            continue
                         record_sender(state, from_id, username, sender_name, text)
                         save_state(state)
                         matched, _ = match_friend(cfg, from_id, username)
