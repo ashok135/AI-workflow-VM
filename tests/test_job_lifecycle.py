@@ -158,6 +158,31 @@ p=Path(sys.argv[1]); (p/'output').mkdir(); out=p/'output/report.txt'; out.write_
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(status['state'], 'done')
 
+    def test_vm3_output_status_and_publication_urls_accepted(self):
+        with patch.dict(os.environ, {'VM': 'vm3'}):
+            _, result, status = self.run_worker('''
+import json,sys
+from pathlib import Path
+p=Path(sys.argv[1]); (p/'output').mkdir(); (p/'output/upload_receipt.json').write_text('{"uploaded":true}')
+(p/'output/status.json').write_text(json.dumps({'state':'done','business_status':'published','verified':True,
+    'deliverables':['https://youtu.be/SFFWQ7dmZbk','https://drive.google.com/file/d/18FJW0TRJKNdqhpnmkBg-T8sGUXezy8ij/view',
+                    'https://docs.google.com/spreadsheets/d/1pYP3fGv0-7L4WE1off19nHDq5tWQ5Z4NvhI-upA997I/edit']}))
+''')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(status['business_status'], 'published')
+
+    def test_vm3_fake_publication_url_rejected(self):
+        with patch.dict(os.environ, {'VM': 'vm3'}):
+            _, _, status = self.run_worker('''
+import json,sys
+from pathlib import Path
+p=Path(sys.argv[1]); (p/'output').mkdir(); (p/'output/upload_receipt.json').write_text('{"uploaded":true}')
+(p/'output/status.json').write_text(json.dumps({'state':'done','business_status':'published','verified':True,
+    'deliverables':['https://youtu.be.evil.example/watch/1234567890','https://drive.google.com/file/d/18FJW0TRJKNdqhpnmkBg-T8sGUXezy8ij/view',
+                    'https://docs.google.com/spreadsheets/d/1pYP3fGv0-7L4WE1off19nHDq5tWQ5Z4NvhI-upA997I/edit']}))
+''')
+        self.assertEqual(status['business_status'], 'failed_verification')
+
 
 if __name__ == '__main__':
     unittest.main()

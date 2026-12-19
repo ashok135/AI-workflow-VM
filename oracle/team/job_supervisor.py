@@ -7,6 +7,7 @@ import signal
 import subprocess
 import sys
 import hashlib
+from urllib.parse import urlparse
 
 
 def stop_group(pid):
@@ -83,8 +84,9 @@ def supervise(root, seconds, command):
             except ChildProcessError:
                 break
     status = root / 'status.json'
+    worker_status = status if status.is_file() else root / 'output/status.json'
     try:
-        result = json.loads(status.read_text())
+        result = json.loads(worker_status.read_text())
     except (OSError, ValueError):
         result = {}
     reason = None
@@ -99,7 +101,20 @@ def supervise(root, seconds, command):
         try:
             if result.get('verified') is not True or not paths:
                 raise ValueError('Missing verified deliverables')
+            url_hosts = set()
             for item in paths:
+                if not isinstance(item, str):
+                    raise ValueError('Deliverable must be a path or URL string')
+                if item.startswith('https://') and os.environ.get('VM') == 'vm3' and result.get('business_status') == 'published':
+                    parsed = urlparse(item)
+                    host = parsed.hostname or ''
+                    if parsed.username or parsed.password or parsed.port or host not in {
+                        'youtu.be', 'youtube.com', 'www.youtube.com',
+                        'drive.google.com', 'docs.google.com',
+                    } or len(parsed.path.strip('/')) < 8:
+                        raise ValueError('Invalid publication URL')
+                    url_hosts.add(host)
+                    continue
                 p = Path(item).resolve()
                 if not p.is_relative_to(root / 'output') or not p.is_file() or p.stat().st_size == 0:
                     raise ValueError('Invalid output: ' + str(p))
@@ -110,13 +125,21 @@ def supervise(root, seconds, command):
                             raise ValueError('Missing or stale AGY render proof')
                     subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', str(p)],
                                    check=True, timeout=30, stdout=subprocess.DEVNULL)
+            if url_hosts:
+                if not (url_hosts & {'youtu.be', 'youtube.com', 'www.youtube.com'}):
+                    raise ValueError('Published job has no YouTube URL')
+                if 'drive.google.com' not in url_hosts or 'docs.google.com' not in url_hosts:
+                    raise ValueError('Published job has no Drive/Sheet URL')
+                output = root / 'output'
+                if not output.is_dir() or not any(p.is_file() and p.stat().st_size > 0 and p.name != 'status.json' for p in output.iterdir()):
+                    raise ValueError('Published job has no local output evidence')
         except (ValueError, OSError, subprocess.SubprocessError):
             reason = 'failed_verification'
     elif result.get('state') not in ('failed', 'blocked_agy_quota', 'blocked_agy_auth', 'blocked_agy_unavailable'):
         reason = 'failed_invalid_status'
     if reason:
-        if status.exists():
-            (root / 'worker_status.json').write_bytes(status.read_bytes())
+        if worker_status.exists():
+            (root / 'worker_status.json').write_bytes(worker_status.read_bytes())
         result = dict(job_id=root.name, state='failed', business_status=reason,
                       verified=False, deliverables=[], notes=f'{reason}; worker rc={rc}; process group stopped')
     tmp = root / 'status.supervisor.tmp'
