@@ -8,6 +8,14 @@ metadata:
 description: "16 Viral 3D/2.5D/2D Animation Styles & Channel-Clone Style Bible Workflow (Rick's Clips, Vox, EngineeredWithin, PixelatePast, Zelva Studio, Zack D. Films, Fern, All Answers, Mythological Shadow-Puppet, CGP Grey, Guldies, Paint Explainer, MinutePhysics, aimkid, Three D Series, plus Custom Channel Clone) using Three.js WebGL SwiftShader, shot-director, still-to-film, rea-video, and watch."
 ---
 
+## Short-form direction for the AGY brief
+DeepMinute creative direction for original explainers:
+- Borrow pacing and visual techniques, not another channel's characters, compositions or wording. For Shorts, open on a visible surprise in the first 2 seconds, not a title card or stacked questions. Example: "That yellow was there all summer." Show one green leaf wiping to yellow. Explain the hidden pigment, then contrast red pigments that some leaves make in autumn. Never imply every color was hidden.
+- Write natural spoken sentences, one causal idea per beat. Name a technical term only after showing what it does. For a 40s Short aim for 80-95 words including pauses. Read for rhythm, remove filler and verify the explanation. Pay off the opening before one short, specific invitation, e.g. "Subscribe for the science hiding in everyday things." No generic outro or repeated prompts.
+- Give each beat a start AND end time. Clear old labels, titles and props on transition. Keep one dominant subject filling roughly half the picture, and change framing when the idea changes. Keep character proportions, eyes, palette and lighting consistent. Use intentional poses; avoid frozen smiles, distorted mouths and floating disconnected parts.
+- On 720x1280 Shorts, reserve x=50..620 for text, y=110..855 for visuals and y=870..1050 for captions. Scale proportionally. Use one short, high-contrast label at a time, never yellow on white. Measure actual rendered text bounds including outline and emphasis before placing it. Reflow or shorten labels rather than clipping.
+- Group captions by spoken meaning (usually 2-4 words), never strand articles or split a name. Use actual word timestamps, clear on silence, and highlight one word by color without changing its size. Reserve explicit spaces between words. Fit at most two lines, centered within the caption region, with a dark backing. Never drop narration words to fit. Check the longest phrase and every beat transition in the scene code.
+
 # Viral 16 Styles & Channel-Clone Workflow (`viral-16-styles`)
 
 Generates **16 viral YouTube Shorts / explainer animation styles** (or clones any custom YouTube channel's style) on **VM2** using one unified pipeline (`viral-16-styles/templates/` + `/data/workspace/video-editor/render_router.py`).
@@ -44,7 +52,7 @@ Generates **16 viral YouTube Shorts / explainer animation styles** (or clones an
   - Upscale clean PNG frames with **`ffmpeg` `-vf scale=1080:1920:flags=lanczos,format=yuv420p`** (`libx264`, `crf 18`, `aac 192k`, `-movflags +faststart`).
 
 ### Step 3: Mandatory Visual QC & Mixed Captions
-- **Mixed White + Yellow-Pop Captions:** Bold uppercase `DejaVu Sans` (`#FFFFFF`) with black outline (`-webkit-text-stroke: 7px #000000; paint-order: stroke fill`), emphasis words in `#FDE047`, active spoken word popped (`scale(1.16)`) in `#FACC15`, centered in the lower safe zone (`bottom: 148px` at `720x1280`, scaled 1.5x cleanly to `1080x1920`). Zero overlap between consecutive 2-word chunks.
+- **Captions:** White with one yellow emphasis on dark backing. Group by meaning, preserve spaces, never scale the active word. Measure line widths and clear each phrase before the next.
 - **Visual QC Gate (`tts_and_qc.qc_verify_mp4`):** Automatically crops the top 72% visual region above subtitles across 3 timestamps (`0.15`, `0.50`, `0.85`) and blocks delivery if solid/blank (`std < 5.0` and `spread < 25`). Also inspect extracted sample PNG frames visually before marking done.
 
 ---

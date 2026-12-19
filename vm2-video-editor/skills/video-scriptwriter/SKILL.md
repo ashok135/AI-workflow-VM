@@ -8,6 +8,14 @@ metadata:
     tags: [scriptwriting, storyboard, shorts, retention]
 ---
 
+## Short-form direction for the AGY brief
+DeepMinute creative direction for original explainers:
+- Borrow pacing and visual techniques, not another channel's characters, compositions or wording. For Shorts, open on a visible surprise in the first 2 seconds, not a title card or stacked questions. Example: "That yellow was there all summer." Show one green leaf wiping to yellow. Explain the hidden pigment, then contrast red pigments that some leaves make in autumn. Never imply every color was hidden.
+- Write natural spoken sentences, one causal idea per beat. Name a technical term only after showing what it does. For a 40s Short aim for 80-95 words including pauses. Read for rhythm, remove filler and verify the explanation. Pay off the opening before one short, specific invitation, e.g. "Subscribe for the science hiding in everyday things." No generic outro or repeated prompts.
+- Give each beat a start AND end time. Clear old labels, titles and props on transition. Keep one dominant subject filling roughly half the picture, and change framing when the idea changes. Keep character proportions, eyes, palette and lighting consistent. Use intentional poses; avoid frozen smiles, distorted mouths and floating disconnected parts.
+- On 720x1280 Shorts, reserve x=50..620 for text, y=110..855 for visuals and y=870..1050 for captions. Scale proportionally. Use one short, high-contrast label at a time, never yellow on white. Measure actual rendered text bounds including outline and emphasis before placing it. Reflow or shorten labels rather than clipping.
+- Group captions by spoken meaning (usually 2-4 words), never strand articles or split a name. Use actual word timestamps, clear on silence, and highlight one word by color without changing its size. Reserve explicit spaces between words. Fit at most two lines, centered within the caption region, with a dark backing. Never drop narration words to fit. Check the longest phrase and every beat transition in the scene code.
+
 ## Runtime contract (takes precedence over older examples)
 - Hermes/NVIDIA orchestrates only. AGY writes the narration, storyboard, and scene source together using run_agy_video.sh in a NEW generation directory. Required handoff files: script.md, storyboard.json, scene_full.html (or Blender scene.py). Never copy creative templates into that directory first; give AGY reference paths in the prompt.
 - The wrapper writes agy_receipt.json only after successful AGY exit. Never fabricate/edit that receipt. render_router.py checks all recorded hashes before and after rendering. TTS timings/audio may be created afterward, but do not modify creative files.
@@ -27,7 +35,7 @@ Transforms a topic, brief, or outline into a spoken narration script and a beat-
   - **W**in attention in line 1 (`<= 10 words`)
   - **A**nchor stakes / curiosity gap
   - **T**ransform / reveal beat every 3–5s (visual camera/prop change per beat)
-  - **C**larify for sound-off viewers (2-word punchy caption chunks)
+  - **C**larify for sound-off viewers (natural 2-4 word phrases timed to speech)
   - **H**old to a crisp payoff / seamless loop (`35–45s` full Short default)
 - **Audio Is the Clock**: Write concise, speakable sentences (`~140–160 WPM` at `+12%` TTS rate). Final beat durations snap directly to measured `ffprobe` TTS durations (`tts_full.py` / `tts_zelva.py` + `tts_and_qc.py`).
 
