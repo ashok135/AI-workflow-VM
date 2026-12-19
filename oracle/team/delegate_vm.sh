@@ -78,7 +78,7 @@ echo "$BRIEF_B64" | base64 -d > "$JOB_DIR/brief.md"
   printf '5. NEVER claim a file or step succeeded unless you directly observed the verified output on disk.\n'
   if [ "$VM" = "vm2" ]; then
     printf '6. AGY alone must author script.md, storyboard.json, and scene code using run_agy_video.sh in a fresh generation directory. Hermes only orchestrates. Never edit creative source or shared tools yourself. No NVIDIA creative fallback. Missing AGY receipt is a failed job.\n'
-    printf '7. Render only with render_router.py after AGY exits. Do not inspect or deliver partial MP4 files. No unbounded repair loop: one AGY revision at most, within the same overall deadline.\n'
+    printf '7. Use single-agent AGY; never request /swarm or --swarm for scene code, scripts, keyframes, or thumbnails. Render only with render_router.py after AGY exits. Do not inspect or deliver partial MP4 files. One AGY revision at most within the deadline.\n'
   fi
 } >> "$JOB_DIR/brief.md"
 

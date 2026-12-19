@@ -7,14 +7,15 @@ PROMPT_FILE="${2:-}"
 OUT_JPG="${3:-}"
 shift 3 || true
 
-USE_SWARM=0
 ASPECT_ARG=""
 MODEL_ARG="gemini-4-hydrogen-high"
 while [ $# -gt 0 ]; do
   case "$1" in
-    --swarm) USE_SWARM=1; shift ;;
+    --swarm) echo 'AGY single-agent mode: ignoring deprecated --swarm' >&2; shift ;;
     --aspect) ASPECT_ARG="${2:-}"; shift 2 ;;
-    --model) MODEL_ARG="${2:-}"; shift 2 ;;
+    --model)
+      [ "${2:-}" = "gemini-4-hydrogen-high" ] || { echo 'Thumbnail generation requires gemini-4-hydrogen-high' >&2; exit 2; }
+      shift 2 ;;
     *) echo "Unknown arg: $1" >&2; exit 2 ;;
   esac
 done
@@ -26,6 +27,10 @@ fi
 
 mkdir -p "$(dirname "$OUT_JPG")" "$JOB_DIR"
 RAW_BASE="$(cat "$PROMPT_FILE")"
+if [[ "$RAW_BASE" == /swarm* ]]; then
+  echo 'AGY single-agent mode: removing embedded /swarm directive' >&2
+  RAW_BASE="${RAW_BASE#*$'\n'}"
+fi
 if [ -z "$ASPECT_ARG" ]; then
   if echo "$RAW_BASE" | grep -qiE "9:16|vertical|shorts"; then
     ASPECT_ARG="9:16"
@@ -39,24 +44,10 @@ else
   TARGET_W=1280; TARGET_H=720; ASPECT_LABEL="16:9 landscape (1280x720)"
 fi
 
-if [ "$USE_SWARM" -eq 1 ]; then
-  FULL_PROMPT="/swarm Create an ultra-engaging, viral MrBeast/Zack-D style ${ASPECT_LABEL} YouTube thumbnail (bold dramatic action/emotion, rich vibrant lighting, glowing highlights/arrows, 2-3 word high-contrast 3D hook text with heavy black outline, zero plain/minimalist backgrounds) for the brief below.
-SWARM PLAN:
-- You are the Coordinator. Only you can invoke generate_image / subagents and inspect image files; workers coordinate on the board only.
-- Spawn exactly 2 focused workers:
-  1) @director: propose 2 distinct CLICK-framework visual concepts (single focal subject, intense emotion/curiosity gap, matching the video style, optional <=3 word punchy hook text that complements rather than repeats the title, bottom-right safe corner clear).
-  2) @critic: stress-test both concepts at 168x94px mobile feed scale, choose/sharpen the single winner, and post [done] with the final detailed ${ASPECT_LABEL} Nano Banana image prompt.
-- Once @critic posts [done], kill/stop the swarm workers, then YOU (Coordinator) generate the ${ASPECT_LABEL} image directly using generate_image (or invoke_subagent image-generator), inspect it visually via view_file (do 1 quick edit pass ONLY if blurry, cluttered, or text is garbled), and save the clean image to: ${OUT_JPG}
-Never write mock placeholder files.
+  FULL_PROMPT="Use one AGY agent and its built-in Nano Banana generate_image tool to create an ultra-engaging viral ${ASPECT_LABEL} YouTube thumbnail (dramatic close-up action/emotion, vibrant rim lighting, glowing contrast highlights, bold 2-3 word 3D hook text with heavy outline, rich detailed background, bottom-right corner clear). Never make it plain or simple. Inspect the generated image visually via view_file and save it to: ${OUT_JPG}. Do not use /swarm or spawn workers.
 
 BRIEF:
 ${RAW_BASE}"
-else
-  FULL_PROMPT="Use your built-in Nano Banana generate_image tool (or image-generator subagent) to create an ultra-engaging viral ${ASPECT_LABEL} YouTube thumbnail (dramatic close-up action/emotion, vibrant rim lighting, glowing contrast highlights, bold 2-3 word 3D hook text with heavy outline, rich detailed background, bottom-right corner clear). Never make it plain or simple. Inspect the generated image visually via view_file and save it to: ${OUT_JPG}
-
-BRIEF:
-${RAW_BASE}"
-fi
 
 STREAM_LOG="$JOB_DIR/agy_thumb_stream.jsonl"
 CMD=(

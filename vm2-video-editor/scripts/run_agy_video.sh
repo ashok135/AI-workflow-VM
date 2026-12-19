@@ -6,12 +6,13 @@ JOB_DIR="${1:-/data/workspace/video-editor}"
 PROMPT_FILE="${2:-}"
 shift 2 || true
 
-USE_SWARM=0
-MODEL_ARG="gemini-4-hydrogen-medium"
+MODEL_ARG="gemini-4-hydrogen-high"
 while [ $# -gt 0 ]; do
   case "$1" in
-    --swarm) USE_SWARM=1; shift ;;
-    --model) MODEL_ARG="${2:-}"; shift 2 ;;
+    --swarm) echo 'AGY single-agent mode: ignoring deprecated --swarm' >&2; shift ;;
+    --model)
+      [ "${2:-}" = "gemini-4-hydrogen-high" ] || { echo 'Video generation requires gemini-4-hydrogen-high' >&2; exit 2; }
+      shift 2 ;;
     *) echo "Unknown arg: $1" >&2; exit 2 ;;
   esac
 done
@@ -40,12 +41,12 @@ if find . -maxdepth 1 -type f \( -name '*.html' -o -name '*.py' -o -name '*.js' 
   exit 12
 fi
 PROMPT_TEXT="$(cat "$PROMPT_FILE")"
-PROMPT_TEXT+=$'\nMANDATORY HANDOFF: Generate script.md (final narration), storyboard.json (valid JSON), and all scene source in this directory. Do not render video, run ffmpeg, or change shared tools. Finish code generation and exit. The deterministic runner handles TTS/render/QC separately.'
-if [ "$USE_SWARM" -eq 1 ] && [[ "$PROMPT_TEXT" != /swarm* ]]; then
-  PROMPT_TEXT="/swarm Coordinate cleanly: spawn 2 workers (@scene_architect to craft rich 3D environment/props/lighting in code, @camera_verifier to review camera angles/easing/caption safe zones and run static syntax checks), then complete the deliverable files cleanly and shut down workers. Remember workers cannot call subagents; do any image generation in Coordinator only if needed.
-
-${PROMPT_TEXT}"
+if [[ "$PROMPT_TEXT" == /swarm* ]]; then
+  echo 'AGY single-agent mode: removing embedded /swarm directive' >&2
+  PROMPT_TEXT="${PROMPT_TEXT#*$'\n'}"
 fi
+PROMPT_TEXT+=$'\nMANDATORY HANDOFF: Generate script.md (final narration), storyboard.json (valid JSON), and all scene source in this directory. Do not render video, run ffmpeg, or change shared tools. Finish code generation and exit. The deterministic runner handles TTS/render/QC separately.'
+PROMPT_TEXT+=$'\nUse one AGY agent only. Do not invoke /swarm or spawn workers. Complete the three creative files in one bounded pass.'
 
 CMD=(
   /data/home/.local/bin/agy

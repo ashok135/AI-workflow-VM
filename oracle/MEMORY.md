@@ -12,7 +12,7 @@ DELEGATION CLI (`/home/opc/team/`):
 - Check: `check_vm.sh <vm> <job_id>` | `check_vm.sh all --health`
 - Pull: `pull_artifact.sh <vm> <remote_path> <local_dest>` | Clean: `cleanup_job.sh <vm> <job_id>`
 §
-agy on VM2 is signed in as nisha2001t@gmail.com (Google AI Pro · Trial, 100% quota). ALWAYS use agy (Nano Banana generate_image / agy-thumbnail-studio) for ALL image and thumbnail creation — NEVER use Flux. If agy quota hits 0%, STOP and ask Ashok.
+agy on VM2 is signed in as nisha2001t@gmail.com (Google AI Pro · Trial). Live quota changes: run `/home/opc/team/check_agy_quota.sh` on Oracle, which SSHes into VM2 and calls `agy usage`; do not claim a remembered percentage. ALWAYS use agy (Nano Banana generate_image / agy-thumbnail-studio) for ALL image and thumbnail creation — NEVER use Flux. If live agy quota hits 0%, STOP and ask Ashok.
 §
 VM2 heavily throttled (~67% steal time, load ~10): Remotion+Chromium renders extremely slow (~15+ min with no progress). Prefer render_router.py web3d or ffmpeg-based pipelines.
 §

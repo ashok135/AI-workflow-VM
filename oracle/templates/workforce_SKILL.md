@@ -19,7 +19,7 @@ metadata:
 ## Deterministic Delegation Workflow
 Always wake, delegate, and verify using the scripts in `/home/opc/team/`:
 1. Wake target VM first (Instabox VMs sleep after idle): `/home/opc/team/wake_vm.sh <vm>`
-2. Write a clear brief file locally (`/tmp/brief_<job_id>.md`) naming exact inputs, `viral-16-styles #<n>` style, `agy-thumbnail-studio` (`--swarm` if quota allows), deliverables (`<slug>.mp4` + `<slug>_thumb.jpg`), and constraints (full `35–45s` default unless preview requested).
+2. Write a clear brief file locally (`/tmp/brief_<job_id>.md`) naming exact inputs, `viral-16-styles #<n>` style, single-agent `agy-thumbnail-studio` (never use `--swarm`), deliverables (`<slug>.mp4` + `<slug>_thumb.jpg`), and constraints (full `35–45s` default unless preview requested).
 3. Launch: `/home/opc/team/delegate_vm.sh <vm1|vm2|vm3|vm4> <job_id> /tmp/brief_<job_id>.md`
 4. Check status/artifacts: `/home/opc/team/check_vm.sh <vm> <job_id>` (or `check_vm.sh all --health`).
 5. **Strict `agy` Quota Gate:** If VM2 `agy usage` is `0%` or `status.json` reports `blocked_agy_quota` (`AGY_FALLBACK_REQUIRED`), **STOP IMMEDIATELY** — do NOT generate or publish the video; ask Ashok on Telegram every time whether to wait for `agy login` / new account or proceed without `agy`.
@@ -28,6 +28,9 @@ Always wake, delegate, and verify using the scripts in `/home/opc/team/`:
 7. **Approval + Drive-Then-Clean Rule:** **Two-Mode Publish + Drive-Then-Clean Rule:** If brief is `publish_mode: auto` (scheduled daily cron or explicit direct publish), upload directly to YouTube `--privacy public` after `qc_verify_mp4` passes; otherwise (`manual`), send preview + wait for Ashok's approval. Always upload to Drive (`upload_to_drive.py`) before full `cleanup_job.sh`.
 
 ## Completion and retry contract (2026-12-18)
+- **Live AGY quota:** Oracle does not need a local `agy` binary. Run `/home/opc/team/check_agy_quota.sh`, which SSHes to VM2 and calls `/data/home/.local/bin/agy usage`. Report the actual weekly/five-hour remaining counts and timestamp. If VM2 cannot be reached, say quota is unknown; never reuse a prior reset estimate or claim there is no access. Check live quota before suggesting or dispatching any blocked thumbnail retry.
+- Progress contract: watcher sends an observed-stage Telegram heartbeat within its first 30-second poll and at most once per minute while a worker is running. Do not imply completion from file size.
+- Single-agent AGY for video generation and thumbnails; never pass `--swarm` or write `/swarm` prompts for routine shorts.
 - Delegate through delegate_vm.sh; never launch a parallel unmanaged Hermes worker.
 - VM2 has a 2400-second local process-group supervisor; the watcher deadline is an observation threshold, not proof of worker termination.
 - Never retry while an old worker is alive or unreachable. Do not kill only run.pid; that can orphan Hermes/Chromium/ffmpeg children.

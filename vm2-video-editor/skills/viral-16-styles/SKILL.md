@@ -18,7 +18,7 @@ Generates **16 viral YouTube Shorts / explainer animation styles** (or clones an
 - `threejs-*` (`threejs-fundamentals`, `threejs-geometry`, `threejs-materials`, `threejs-lighting`, `threejs-shaders`, `threejs-animation`, `threejs-postprocessing`) — Modern Three.js WebGL 3D, cutaways & shaders
 - `shot-director` & `still-to-film` — 3D camera choreography & 2.5D parallax
 - `webapp-testing` — Headless-Chrome/Playwright visual QA on rendered scenes
-- `agy-thumbnail-studio` — Style-matched `1280x720` CLICK thumbnails via `agy` `/swarm` + Nano Banana (`generate_image`)
+- `agy-thumbnail-studio` — Style-matched `1280x720` CLICK thumbnails via single-agent `agy` + Nano Banana (`generate_image`)
 
 ---
 
@@ -37,7 +37,7 @@ Generates **16 viral YouTube Shorts / explainer animation styles** (or clones an
   - **Style #1 (Rick's Clips) — True 2D-in-3D Hybrid:** Render a crisp **2D cartoon bean-head stickman** (bold black ink outline, expressive eyes/brows, lip-synced talking mouth, connected limbs) on a high-res `CanvasTexture` billboard inside a **rich, furnished 3D room** (wood floor, rug, furniture, 3D scene props, real directional shadows at `1024x1024`) with continuous camera movement across 5–7+ angles (`templates/tts_full.py`, `templates/scene_full.html`). Never use detached cylinders on a blank grid or float clunky text boxes over the character's head.
   - **Style #5 (Zelva Studio) — 9–10 Keyframe + 2.5D Parallax:** Generate 9–10 cohesive `9:16` painterly keyframes (generated via Antigravity `agy` Nano Banana `generate_image` — NEVER Flux), render in Three.js with dual-layer 3D floating dust/ember particles, `0.35s` cross-dissolves, and smooth per-beat camera push/pan/tilt/pull moves (`templates/tts_zelva.py`, `templates/scene_zelva.html`).
   - **Other Styles (`2–4`, `6–16`) & Blender Scenes:** **MANDATORY `agy`-ONLY CODEGEN (ALL STYLES 1-16):** Every video's `scene_full.html` / `scene_zelva.html` / Blender `.py` scene code MUST be generated or adapted by `/data/home/.local/bin/agy -p` (`gemini-4-hydrogen-high`, single-shot `run_agy_video.sh` without `--swarm` for speed). NEVER write video scene code with NVIDIA Nemotron. If `agy` quota is 0%, STOP and ask Ashok., or Blender `.py` scripts routed via `render_router.py --mode blender --queue-timeout 90`.
-  - **Style-Locked Thumbnail (`agy-thumbnail-studio`):** Pair the finished scene with a matching `1280x720` thumbnail via `run_agy_thumbnail.sh <job_dir> <thumb_brief.md> output/<slug>_thumb.jpg --swarm` (using `agy` Nano Banana `generate_image`; if `AGY_FALLBACK_REQUIRED`, STOP and ask Ashok — NEVER use Flux).
+  - **Style-Locked Thumbnail (`agy-thumbnail-studio`):** Pair the finished scene with a matching `1280x720` thumbnail via `run_agy_thumbnail.sh <job_dir> <thumb_brief.md> output/<slug>_thumb.jpg` (single-agent `agy` Nano Banana `generate_image`; if `AGY_FALLBACK_REQUIRED`, STOP and ask Ashok — NEVER use Flux).
 - **Fast Deterministic WebGL Frame Renderer (`render_router.py` -> `templates/render.mjs`):**
   - Expose `window.setTimings(data)` and `window.renderAtTime(t)` as a pure function of timeline time (no `requestAnimationFrame` drift).
   - Step frame-by-frame in headless Chromium with **`--enable-webgl --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist`** at **`1080x1920` @ `24fps`** (`deviceScaleFactor: 1`), running a mandatory **frame-0 `gl.readPixels` WebGL preflight** (aborts immediately if `<canvas>` is blank/transparent).

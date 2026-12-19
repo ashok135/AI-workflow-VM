@@ -23,7 +23,19 @@ for f in /home/opc/team/active_jobs/*; do
 JOB_DIR='$JOB_DIR'
 PID=\$(cat "\$JOB_DIR/run.pid" 2>/dev/null || true)
 if [ -n "\$PID" ] && [ -r "/proc/\$PID/cmdline" ] && tr '\0' ' ' < "/proc/\$PID/cmdline" | grep -Fq -- "\$JOB_DIR/run.sh"; then
-  echo 'RUNNING'
+  STAGE='starting worker'
+  if find "\$JOB_DIR/output" -maxdepth 1 -name '*.mp4' -print -quit 2>/dev/null | grep -q .; then
+    STAGE='finalizing thumbnail and QC'
+  elif find "\$JOB_DIR" -maxdepth 4 -name '*.partial.mp4' -print -quit 2>/dev/null | grep -q .; then
+    STAGE='encoding video'
+  elif find "\$JOB_DIR" -maxdepth 4 -type d -name 'frames-*' -print -quit 2>/dev/null | grep -q .; then
+    STAGE='rendering frames'
+  elif find "\$JOB_DIR" -maxdepth 4 -name agy_receipt.json -print -quit 2>/dev/null | grep -q .; then
+    STAGE='preparing audio and render'
+  elif find "\$JOB_DIR" -maxdepth 4 -name agy_video.log -print -quit 2>/dev/null | grep -q .; then
+    STAGE='AGY code generation'
+  fi
+  echo "RUNNING:\$STAGE"
 elif [ -f "\$JOB_DIR/status.json" ]; then
   printf 'STATUS:%s\n' "\$(tr -d '\n' < "\$JOB_DIR/status.json")"
 else
@@ -60,26 +72,31 @@ EOF
       python3 /home/opc/team/jobs_ledger.py update-status --vm "$VM" --job-id "$JOB_ID" \
         --state "ssh_unreachable" --business-status "unknown_execution" \
         --notes "Worker unreachable past deadline; do not retry until termination is confirmed" --unreachable-delta 1 || true
+      python3 /home/opc/team/progress_notifier.py "$VM" "$JOB_ID" "VM unreachable; checking worker" "$ELAPSED" || true
       continue
     else
       python3 /home/opc/team/jobs_ledger.py update-status \
         --vm "$VM" --job-id "$JOB_ID" \
         --state "ssh_unreachable" --business-status "retrying_ssh" \
         --notes "Transient SSH miss #${NEXT_UNREACH}" --unreachable-delta 1 || true
+      python3 /home/opc/team/progress_notifier.py "$VM" "$JOB_ID" "VM unreachable; retrying status check" "$ELAPSED" || true
       continue
     fi
-  elif [ "$RES" = "RUNNING" ]; then
+  elif [[ "$RES" == RUNNING:* ]]; then
+    STAGE="${RES#RUNNING:}"
     if [ "$PAST_DEADLINE" -eq 1 ]; then
       # New workers have a local process-group supervisor. Legacy workers may still be alive.
       python3 /home/opc/team/jobs_ledger.py update-status --vm "$VM" --job-id "$JOB_ID" \
         --state "running" --business-status "overdue_requires_inspection" \
         --notes "Still alive after ${ELAPSED}s; NOT terminal, do not retry or pull partial output" || true
+      python3 /home/opc/team/progress_notifier.py "$VM" "$JOB_ID" "overdue, ${STAGE}" "$ELAPSED" || true
       continue
     else
       python3 /home/opc/team/jobs_ledger.py update-status \
         --vm "$VM" --job-id "$JOB_ID" \
         --state "running" --business-status "in_progress" \
         --notes "Heartbeat OK (${ELAPSED}s elapsed)" || true
+      python3 /home/opc/team/progress_notifier.py "$VM" "$JOB_ID" "$STAGE" "$ELAPSED" || true
       continue
     fi
   elif [ "$RES" = "MISSING_STATUS" ]; then
