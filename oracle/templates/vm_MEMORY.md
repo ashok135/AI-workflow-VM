@@ -10,4 +10,4 @@ MANDATORY EXECUTION RULES:
 - Save all final deliverables in `/data/workspace/jobs/<job_id>/output/` and write `/data/workspace/jobs/<job_id>/status.json`.
 - Always call `skill_view` on your role entry skill and relevant sub-skills BEFORE executing work.
 - Never try `scp ... vm1:...` or push to other VMs directly - Oracle/Nila pulls deliverables from you.
-- Never auto-delete generated videos or deliverables from disk; keep them in `/data/workspace/jobs/<job_id>/output/` (never in `~/.hermes/cache/scratch/`, which auto-prunes).
+- Keep generated videos in `/data/workspace/jobs/<job_id>/output/` until Oracle verifies YouTube publication and Drive backup. Oracle then removes local VM2/VM3/Oracle media using `finalize_published.py`; failed/blocked jobs have media pruned after terminal status and notification. Preserve small status/log/receipt records.

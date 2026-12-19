@@ -139,20 +139,30 @@ except Exception as e:
     fi
 
     MSG="[$VM -> $JOB_ID] state=$FINAL_STATE business=$BIZ_STATUS verified=$VERIFIED_INT | $NOTES"
-    NOTIFIED=0
-    if [ -n "${TELEGRAM_BOT_TOKEN:-}" ] && [ -n "${CHAT_ID:-}" ]; then
+    NOTIFIED="$(python3 -c 'import json,sys; print(1 if json.loads(sys.argv[1]).get("tg_notified") else 0)' "$LEDGER_JSON")"
+    if [ "$NOTIFIED" -eq 0 ] && [ -n "${TELEGRAM_BOT_TOKEN:-}" ] && [ -n "${CHAT_ID:-}" ]; then
       RESP="$(curl --max-time 15 -sf -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
         -d "chat_id=${CHAT_ID}" --data-urlencode "text=${MSG}" || true)"
       if echo "$RESP" | grep -q '"ok":true'; then
         NOTIFIED=1
       fi
-    else
+    elif [ "$NOTIFIED" -eq 0 ]; then
       NOTIFIED=1
     fi
 
     if [ "$NOTIFIED" -eq 1 ]; then
       python3 /home/opc/team/jobs_ledger.py mark-notified --vm "$VM" --job-id "$JOB_ID" || true
-      rm -f "$f"
+      CLEAN_OK=1
+      if [ "$VM" = "vm3" ] && [ "$FINAL_STATE" = "done" ] && [ "$BIZ_STATUS" = "published" ] && [ "$VERIFIED_INT" -eq 1 ]; then
+        python3 /home/opc/team/finalize_published.py "$JOB_ID" || CLEAN_OK=0
+      elif [[ "$FINAL_STATE" == failed* || "$FINAL_STATE" == stale_timeout || "$FINAL_STATE" == blocked_agy_* ]]; then
+        if [[ "$RES" == STATUS:* ]]; then
+          /home/opc/team/cleanup_job.sh "$VM" "$JOB_ID" --failed-media || CLEAN_OK=0
+        fi
+      fi
+      if [ "$CLEAN_OK" -eq 1 ]; then
+        rm -f "$f"
+      fi
     fi
   fi
 done

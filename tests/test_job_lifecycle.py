@@ -24,6 +24,9 @@ cleaner = module('cleaner', ROOT / 'oracle/team/cleanup_worker.py')
 
 
 class CleanupTests(unittest.TestCase):
+    proof = {'verified': True, 'youtube_url': 'https://youtu.be/SFFWQ7dmZbk',
+             'drive_url': 'https://drive.google.com/file/d/18FJW0TRJKNdqhpnmkBg-T8sGUXezy8ij/view'}
+
     def test_only_temporaries_removed_and_history_preserved(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp); job = root/'example'; job.mkdir()
@@ -45,6 +48,55 @@ class CleanupTests(unittest.TestCase):
             (job/'run.pid').write_text(str(os.getpid()))
             with self.assertRaisesRegex(ValueError, 'process still exists'):
                 cleaner.cleanup(job, '--prune-temp', root)
+
+    def test_pending_video_requires_publication_proof(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); job = root/'video'; job.mkdir()
+            (job/'output').mkdir(); video = job/'output/video.mp4'; video.write_bytes(b'video')
+            (job/'status.json').write_text(json.dumps({'state':'done','verified':True,'deliverables':[str(video)]}))
+            with self.assertRaisesRegex(ValueError, 'proof required'):
+                cleaner.cleanup(job, '--after-upload', root)
+            self.assertTrue(video.exists())
+            with self.assertRaisesRegex(ValueError, 'Only terminal'):
+                cleaner.cleanup(job, '--failed-media', root)
+            self.assertTrue(video.exists())
+
+    def test_published_media_removed_but_audit_preserved(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); job = root/'video'; job.mkdir()
+            (job/'output').mkdir(); video = job/'output/video.mp4'; video.write_bytes(b'video')
+            (job/'frames-a').mkdir(); (job/'frames-a/frame.png').write_bytes(b'frame')
+            status = job/'status.json'; status.write_text(json.dumps({'state':'done','verified':True,'deliverables':[str(video)]}))
+            (job/'run.log').write_text('done')
+            cleaner.cleanup(job, '--after-upload', root, self.proof)
+            self.assertFalse(video.exists()); self.assertFalse((job/'frames-a').exists())
+            self.assertTrue(status.exists()); self.assertTrue((job/'run.log').exists())
+            self.assertEqual(json.loads((job/'cleanup.json').read_text())['mode'], '--after-upload')
+
+    def test_failed_media_removed_without_deleting_status(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); job = root/'failed'; job.mkdir()
+            (job/'output').mkdir(); (job/'output/incomplete.partial.mp4').write_bytes(b'partial')
+            (job/'status.json').write_text(json.dumps({'state':'failed','verified':False}))
+            cleaner.cleanup(job, '--failed-media', root)
+            self.assertFalse((job/'output/incomplete.partial.mp4').exists())
+            self.assertTrue((job/'status.json').exists())
+
+    def test_symlink_job_and_live_process_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); job = root/'live'; job.mkdir()
+            (job/'status.json').write_text(json.dumps({'state':'failed','verified':False}))
+            (job/'run.pid').write_text(str(os.getpid()))
+            with self.assertRaisesRegex(ValueError, 'process still exists'):
+                cleaner.cleanup(job, '--failed-media', root)
+            if hasattr(os, 'symlink'):
+                link = root/'link'
+                try:
+                    link.symlink_to(job, target_is_directory=True)
+                except OSError:
+                    return
+                with self.assertRaisesRegex(ValueError, 'Symlink job'):
+                    cleaner.cleanup(link, '--failed-media', root)
 
 
 class GenerationTests(unittest.TestCase):
