@@ -74,6 +74,18 @@ DEEP_MINUTE
 )"
 fi
 
+if grep -Eiq 'zack[ ._-]+d[ ._-]*films|style[[:space:]:#=-]*0?6([^0-9]|$)' <<< "$PROMPT_TEXT"; then
+  PROMPT_TEXT+=$'\n'
+  PROMPT_TEXT+="$(cat <<'MECHANISM'
+STYLE 6 — Original 3D mechanism explainer. Keep the required output files and timing interface.
+Start on a recognizable object already doing something surprising. No logo, empty establishing shot, generic question or list intro. Write one cause-and-effect story. For each narrated claim show the actual change, not an icon representing it. For example show rain dissolving minerals on a fractured rock, runoff carrying dissolved ions, then evaporation leaving those ions behind. Never depict dissolved salt as visible gold balls without explaining the magnification.
+Build a coherent setting with detailed silhouettes, beveled edges, material variation, contact shadows and believable scale. No raw blocks for rocks, sphere clusters for organs, or black-on-black props. Light the visible face with a soft key, lifted fill and contrasting rim. Keep backgrounds quieter than the action.
+Use an action close-up, a motivated cutaway or macro view revealing the mechanism, and a wider result. Move parts with weight and contact. A zoom on an unchanged object is not a new beat. Cut directly between locations; never pan through empty space. For each beat compute camera target and distance from the active object's world bounds and portrait FOV; keep critical action inside the safe frame at start, middle and end. Set visibility and poses from absolute time including the first frame. No blank lead-in or gaps between beats.
+Write captions as complete short thought groups synced to speech, not arbitrary word pairs like "behind when". Keep every spoken word and protect the subject from overlays.
+MECHANISM
+)"
+fi
+
 CMD=(
   /data/home/.local/bin/agy
   -p "$PROMPT_TEXT"
