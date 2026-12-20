@@ -74,7 +74,26 @@ DEEP_MINUTE
 )"
 fi
 
-if grep -Eiq 'zack[ ._-]+d[ ._-]*films|style[[:space:]:#=-]*0?6([^0-9]|$)' <<< "$PROMPT_TEXT"; then
+# Select from the original brief, never from example text in appended instructions.
+STYLE_ID=""
+if [ "$PRESCHOOL_AUDIO" = 0 ]; then
+  STYLE_ID="$(sed -nE 's/^[[:space:]]*(style|skill)[[:space:]:=#-]+(viral-16-styles[[:space:]#]+|style[[:space:]#]+)?0*([0-9]+)([^0-9].*)?$/\3/ip' "$PROMPT_FILE" | sort -u)"
+  if [ -z "$STYLE_ID" ] && grep -Eiq 'zack[ ._-]+d[ ._-]*films' "$PROMPT_FILE"; then
+    STYLE_ID=6
+  fi
+  if [ -n "$STYLE_ID" ]; then
+    [[ "$STYLE_ID" =~ ^([1-9]|1[0-6])$ ]] || { echo 'Invalid or conflicting style numbers' >&2; exit 2; }
+    CATALOG=/data/home/.hermes/skills/viral-16-styles/SKILL.md
+    DIRECTION="$(awk -F'|' -v n="$STYLE_ID" '$2==" **" n "** " && NF==7 && length($6)>30 {print $4 " " $6; count++} END {if(count!=1)exit 1}' "$CATALOG")" || { echo 'Style row missing or ambiguous' >&2; exit 2; }
+    echo "STYLE_SELECTED=$STYLE_ID"
+    PROMPT_TEXT+=$'\n'"Original style $STYLE_ID: $DIRECTION"
+  elif grep -Eiq 'DM-[0-9]+|^[[:space:]]*(style|skill)[[:space:]]*:[[:space:]]*#' "$PROMPT_FILE"; then
+    echo 'Missing scheduled style number: use STYLE: N' >&2
+    exit 2
+  fi
+  PROMPT_TEXT+=$'\nUse a topic-specific demonstration rather than interchangeable stock scenes. If the opening still works after swapping the topic noun, rewrite it. Use concrete spoken language, not generic hype. Show the cause before naming it. Give each cut a reason. Do not invent quotes, sources, statistics or evidence. Anchor motion to absolute speech time. For Three.js clips use AnimationMixer.setTime(t) with fixed initial state. Keep the same subject and spatial landmarks through cuts. No copied assets or branded characters. Finish on a visible consequence, not a generic CTA.'
+fi
+if [ "$STYLE_ID" = 6 ]; then
   PROMPT_TEXT+=$'\n'
   PROMPT_TEXT+="$(cat <<'MECHANISM'
 STYLE 6 — Original 3D mechanism explainer. Keep the required output files and timing interface.

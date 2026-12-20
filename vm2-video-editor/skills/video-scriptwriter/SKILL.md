@@ -68,12 +68,5 @@ Write two files:
 - If a script-only job is requested, copy `<slug>_script.md` and `<slug>_storyboard.json` to `/data/workspace/jobs/<job_id>/output/`, verify with `ls -lh`, and write `status.json`.
 
 
-## AGY SUPER-SCRIPT & 2-VOICE RULE
-- When `agy` (`nisha2001t@gmail.com`) has quota > 0%, run a single-shot `agy -p --model gemini-4-hydrogen-high` pass (no `--swarm`) to sharpen the 0-3s hook, curiosity gaps, and kids-friendly storytelling.
-- Use **2 clear, distinct voices** from `tts_and_qc.VOICE_PROFILES`: `en-US-AndrewMultilingualNeural` (`+8%`) for crisp Shorts narration / Male speaker, and `en-US-AvaMultilingualNeural` (`+4%`) for warm Kids Long-Form / Female co-host.
-
-
-## ZERO-GAP CONTINUOUS SPEECH RULE (MANDATORY)
-- **NEVER pad dead silence between beats** to hit 35-45s! Every `beat.end - beat.start` MUST equal the actual measured TTS duration of that beat (continuous speech, 0s dead gaps).
-- For a **35-45s Short**, write **95-115 spoken words** across **7-9 tight beats** (12-15 words per beat) so the narrator speaks continuously with zero awkward pauses.
-- For a **3-4 min Kids Long-Form**, write **450-580 spoken words** across 18-24 lively beats.
+## Editorial pass inside the same AGY call
+Use one consistent narrator unless dialogue serves the story. Follow the preschool override for children. For Shorts aim at 80-95 words around 40 seconds, then use measured speech timing. No second writing call. Let the viewer hear an important sound instead of talking over it. Verify the central claim against a reliable source in the brief. Replace generic curiosity bait with an observable contradiction. Reject interchangeable scripts: if swapping the noun still works, rewrite around a specific action and consequence.
