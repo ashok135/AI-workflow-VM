@@ -326,6 +326,24 @@ def get_lifetraker_payload(mode: str) -> tuple:
         return 502, {"projectId": LIFETRAKER_PROJECT_ID, "error": str(exc)}
 
 
+def telegram_history():
+    import sqlite3
+    from contextlib import closing
+    with closing(sqlite3.connect("file:/home/opc/.hermes/state.db?mode=ro", uri=True, timeout=2)) as db:
+        rows = db.execute("""
+            SELECT m.id,m.role,m.content,m.timestamp
+            FROM messages m JOIN sessions s ON s.id=m.session_id
+            WHERE s.source='telegram' AND s.chat_type='dm' AND s.chat_id='933397101'
+            AND m.role IN ('user','assistant') AND m.active=1 AND m.tool_calls IS NULL
+            AND trim(m.content)<>'' AND m._compressed_summary IS NOT 1
+            ORDER BY m.timestamp DESC,m.id DESC LIMIT 60
+        """).fetchall()
+    return [dict(id=f'tg-{i}',sender='boss' if role=='user' else 'oracle',
+                 senderName='Ashok · Telegram' if role=='user' else 'Nila',target='group',
+                 text=body[:4000],ts=ts,time=time.strftime('%H:%M:%S',time.gmtime(ts+19800)))
+            for i,role,body,ts in reversed(rows)]
+
+
 class BridgeHandler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         return  # Keep stdout/journal minimal
@@ -354,6 +372,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return
         if not self._authorized():
             self._send_json(401, {"error": "Unauthorized"})
+            return
+        if parsed.path == "/api/chat":
+            self._send_json(200, {"messages": telegram_history()})
             return
         if parsed.path == "/api/status":
             self._send_json(200, get_status_payload())
