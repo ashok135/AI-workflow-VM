@@ -99,6 +99,24 @@ def _derive_task(vm_id: str, status: str, svc: str, logs: list, extra: list):
         if vm_id == "vm4" and "n8n:down" in svc:
             return "n8n offline (:5678) · Check Docker/n8n", 0, "degraded"
         return "Agent health check failed · See diagnostics", 0, "degraded"
+    team = Path('/home/opc/team')
+    for marker in (team / 'active_jobs').glob(vm_id + '_*'):
+        try:
+            _, job, started = marker.read_text().strip().split('|')
+            if marker.name != vm_id + '_' + job:
+                continue
+            record = json.loads((team / 'progress_state' / (marker.name + '.json')).read_text())
+            age = time.time() - record['sent_at']
+            stage = record['stage']
+            stages = ['starting worker', 'AGY code generation', 'preparing audio and render',
+                      'rendering frames', 'encoding video', 'finalizing thumbnail and QC']
+            if not 0 <= age < 120 or stage not in stages or vm_id != 'vm2':
+                continue
+            elapsed = max(0, int(time.time()) - int(started))
+            label = job.replace('_', ' ').replace('-', ' ')
+            return f"{stage} · {label} · {elapsed//60}m {elapsed%60}s", round((stages.index(stage)+1)*100/7), "working"
+        except (OSError, KeyError, TypeError, ValueError):
+            continue
     joined = "\n".join(logs)
     if vm_id == "oracle":
         return "24/7 Online · Waiting on @n8nashokbot", 0, ("ready" if svc == "active" else "degraded")

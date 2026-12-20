@@ -19,7 +19,7 @@ class Response:
         return False
 
     def read(self):
-        return b'{"ok":true}'
+        return b'{"ok":true,"result":{"message_id":77}}'
 
 
 class ProgressTests(unittest.TestCase):
@@ -37,6 +37,11 @@ class ProgressTests(unittest.TestCase):
                     patch.object(module.time, 'time', return_value=1060):
                 self.assertTrue(module.notify('vm2', 'test-job', 'rendering frames', 90, Path(temp)))
                 self.assertEqual(post.call_count, 1)
+                request = post.call_args.args[0]
+                self.assertTrue(request.full_url.endswith('/editMessageText'))
+                self.assertIn(b'message_id=77', request.data)
+                self.assertTrue(module.notify('vm2', 'test-job', 'done', 91, Path(temp), final='Verified'))
+                self.assertTrue(post.call_args.args[0].full_url.endswith('/editMessageText'))
 
     def test_missing_credentials_never_sends(self):
         with tempfile.TemporaryDirectory() as temp:

@@ -138,12 +138,10 @@ except Exception as e:
       /home/opc/team/cleanup_job.sh "$VM" "$JOB_ID" --prune-temp >/dev/null 2>&1 || true
     fi
 
-    MSG="[$VM -> $JOB_ID] state=$FINAL_STATE business=$BIZ_STATUS verified=$VERIFIED_INT | $NOTES"
+    MSG="${BIZ_STATUS//_/ } · $NOTES"
     NOTIFIED="$(python3 -c 'import json,sys; print(1 if json.loads(sys.argv[1]).get("tg_notified") else 0)' "$LEDGER_JSON")"
     if [ "$NOTIFIED" -eq 0 ] && [ -n "${TELEGRAM_BOT_TOKEN:-}" ] && [ -n "${CHAT_ID:-}" ]; then
-      RESP="$(curl --max-time 15 -sf -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
-        -d "chat_id=${CHAT_ID}" --data-urlencode "text=${MSG}" || true)"
-      if echo "$RESP" | grep -q '"ok":true'; then
+      if python3 "$SCRIPT_DIR/progress_notifier.py" "$VM" "$JOB_ID" "$FINAL_STATE" "$ELAPSED" "$MSG"; then
         NOTIFIED=1
       fi
     elif [ "$NOTIFIED" -eq 0 ]; then
