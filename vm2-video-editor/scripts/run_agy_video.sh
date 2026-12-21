@@ -81,6 +81,9 @@ if [ "$PRESCHOOL_AUDIO" = 0 ]; then
   if [ -z "$STYLE_ID" ] && grep -Eiq 'zack[ ._-]+d[ ._-]*films' "$PROMPT_FILE"; then
     STYLE_ID=6
   fi
+  if [ -z "$STYLE_ID" ] && ! grep -Eiq 'DM-[0-9]+|16:9|horizontal|long[- ]form|^[[:space:]]*(style|skill)[[:space:]]*:' "$PROMPT_FILE"; then
+    STYLE_ID=1
+  fi
   if [ -n "$STYLE_ID" ]; then
     [[ "$STYLE_ID" =~ ^([1-9]|1[0-6])$ ]] || { echo 'Invalid or conflicting style numbers' >&2; exit 2; }
     CATALOG=/data/home/.hermes/skills/viral-16-styles/SKILL.md
@@ -96,7 +99,7 @@ fi
 if [ "$STYLE_ID" = 1 ]; then
   PROMPT_TEXT+="$(cat <<'RICK_DIRECTION'
 
-STYLE 1 — Cinematic character story. Read templates/scene_full.html under the viral-16-styles skill as a rig, not a script. Adapt its character drawing, lighting and timed caption helpers into the job's standalone scene_full.html. Do not edit the template. Replace the example bedroom, phone, clock and seven hardcoded shots with this brief's cast, setting, props and beat count.
+STYLE 1 — Cinematic character story. Use the Night Shift Shadow approach: detailed layered scenery, expressive poses and a visual payoff. Match the requested duration and topic, never reuse the snail plot. Male offscreen narrator. Write storyboard.json as a JSON array of objects with id, narration (plain spoken text), action and camera. Use data.words with word, start and end. Audio and timings are generated automatically after handoff. Read templates/scene_full.html under the viral-16-styles skill as a rig, not a script. Adapt its character drawing, lighting and timed caption helpers into the job's standalone scene_full.html. Do not edit the template. Replace the example bedroom, phone, clock and seven hardcoded shots with this brief's cast, setting, props and beat count.
 Stage an original visual mystery around the scheduled fact. Start mid-action on a specific clue. Show what the character expects, change one thing in view, cut to the evidence, then show their reaction and replay the clue with its explanation. No invented crime, copied character, dialogue, plot or branding. Do not force a twist unsupported by the science.
 Keep a recognizable silhouette, wardrobe and scale. Compose a foreground edge, playable midground and detailed distant layer with motivated light and contact shadows. Track alongside the actor; cut on movement to a hand or prop insert, then an eyeline-matched reaction. Maintain screen direction. Show anticipation, grip, weight shift and release. Let eyes lead the head and fingers; avoid idle lip flapping during offscreen narration.
 Style 1 caption override: sentence case white, dark narrow outline, 35px at 720 wide, no bouncing, colored word or opaque bar. Clear on silence and leave the clue unobstructed. Match actions to speech and any available sound cues; never claim an unproduced sound effect. Check every timed beat including the final frame.
@@ -142,6 +145,8 @@ if [ "$RC" -eq 0 ]; then
   python3 /data/workspace/video-editor/generation_contract.py "$JOB_DIR" "$MODEL_ARG"
   if [[ "${PRESCHOOL_AUDIO:-0}" == 1 ]]; then
     timeout 360 /data/workspace/video-editor/.venv/bin/python /data/workspace/video-editor/preschool_audio.py "$JOB_DIR"
+  elif [ "$STYLE_ID" = 1 ] && ! grep -Eiq '16:9|horizontal|long[- ]form' "$PROMPT_FILE"; then
+    timeout 360 /data/workspace/video-editor/.venv/bin/python /data/workspace/video-editor/preschool_audio.py "$JOB_DIR" --portrait
   fi
 fi
 exit "$RC"

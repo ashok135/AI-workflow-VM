@@ -20,7 +20,7 @@ def chime(track, offset, frequency, level, length):
     part += level * envelope * (np.sin(phase) + .18 * np.sin(2 * phase))
 
 
-def produce(root):
+def produce(root, portrait=False):
     beats = json.loads((root / 'storyboard.json').read_text())
     if not isinstance(beats, list) or not beats:
         raise ValueError('Expected a list of narrated beats')
@@ -31,14 +31,14 @@ def produce(root):
         line = beat['narration'].strip()
         if not line:
             raise ValueError(f'Empty narration at beat {i}')
-        samples, sr = voice.create(line, voice='af_bella', speed=.92, lang='en-us')
+        samples, sr = voice.create(line, voice='am_michael', speed=1.03 if portrait else .92, lang='en-us')
         if sr != SR or not len(samples) or not np.isfinite(samples).all() or np.max(np.abs(samples)) < .001:
             raise ValueError(f'Invalid audio at beat {i}')
-        pause = max(.3, min(3., float(beat.get('pause', .6))))
+        pause = max(.3, min(3., float(beat.get('pause', .32 if portrait else .6))))
         start = cursor / SR
         duration = len(samples) / SR
         for word in _proportional_words(line, duration):
-            words.append(dict(text=word['text'], start=start+word['start'], end=start+word['end']))
+            words.append(dict(word=word['text'], text=word['text'], start=start+word['start'], end=start+word['end']))
         track = np.pad(samples, (0, round(pause * SR)))
         track *= min(.75 / np.max(np.abs(samples)), .105 / np.sqrt(np.mean(samples**2)))
         # Sparse two-bar motifs alternate with quiet beats. Cues follow speech.
@@ -50,12 +50,12 @@ def produce(root):
         cursor += len(track)
         beat.update(start=start, speech_end=start+duration, end=cursor/SR)
         chunks.append(track)
-    timing = dict(duration=cursor/SR, width=1280, height=720, fps=24, beats=beats,
-                  words=words, voice='af_bella', word_timing='estimated')
+    timing = dict(duration=cursor/SR, width=720 if portrait else 1280, height=1280 if portrait else 720, fps=24, beats=beats,
+                  words=words, voice='am_michael', word_timing='estimated')
     _write_wav_from_f32(np.concatenate(chunks), SR, root/'audio_full_mixed.wav')
     (root/'timings_full.json').write_text(json.dumps(timing))
-    print(f'Preschool audio: {cursor/SR:.1f}s, {len(beats)} beats, af_bella')
+    print(f'Narration: {cursor/SR:.1f}s, {len(beats)} beats, am_michael')
 
 
 if __name__ == '__main__':
-    produce(Path(sys.argv[1]))
+    produce(Path(sys.argv[1]), '--portrait' in sys.argv)

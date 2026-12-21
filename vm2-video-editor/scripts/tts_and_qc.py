@@ -13,7 +13,7 @@ from pathlib import Path
 
 VOICE_PROFILES = {
     "shorts": ("en-US-AndrewMultilingualNeural", "+8%"),
-    "kids": ("en-US-AnaNeural", "+2%"),
+    "kids": ("en-US-AndrewMultilingualNeural", "+2%"),
     "cohost": ("en-US-BrianMultilingualNeural", "+6%"),
 }
 KOKORO_MODEL = Path("/data/home/.cache/hyperframes/tts/models/kokoro-v1.0.onnx")
@@ -66,7 +66,7 @@ def _proportional_words(text: str, total_dur: float) -> list[dict]:
 
 async def _try_edge_tts(text: str, tmp_mp3: Path, voice: str, rate: str) -> list[dict] | None:
     import edge_tts
-    voices = [voice, "en-US-AndrewMultilingualNeural", "en-US-AvaMultilingualNeural"]
+    voices = [voice, "en-US-AndrewMultilingualNeural", "en-US-BrianMultilingualNeural"]
     for attempt in range(2):
         v = voices[min(attempt, len(voices) - 1)]
         audio = bytearray()
@@ -103,6 +103,7 @@ async def synthesize_tts_with_fallback(
     out_audio_path = Path(out_audio_path)
     out_audio_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_mp3 = out_audio_path.with_suffix(".edge_tmp.mp3")
+    voice = voice if voice in {v[0] for v in VOICE_PROFILES.values()} else VOICE_PROFILES["shorts"][0]
     words = await _try_edge_tts(text, tmp_mp3, voice, rate)
 
     if words and tmp_mp3.exists():
@@ -124,7 +125,7 @@ async def synthesize_tts_with_fallback(
             raise RuntimeError(f"Missing Kokoro assets at {KOKORO_MODEL}")
         kokoro = Kokoro(str(KOKORO_MODEL), str(KOKORO_VOICES))
         speed = _parse_rate_to_speed(rate)
-        k_voice = "af_bella" if "ana" in voice.lower() else ("af_heart" if any(k in voice.lower() for k in ("ava", "aria", "emma", "jenny", "af_")) else "am_michael")
+        k_voice = "am_michael"
         samples, sr = kokoro.create(text, voice=k_voice, speed=speed, lang="en-us")
         tmp_wav = out_audio_path.with_suffix(".kokoro_tmp.wav")
         _write_wav_from_f32(samples, sr, tmp_wav)

@@ -18,6 +18,10 @@ for invalid in 'STYLE: 17' 'DM-013' $'STYLE: 1\nSTYLE: 13'; do
   echo "$invalid" > "$PROMPT_FILE"
   if bash -eu "$scratch/select.sh" >/dev/null; then exit 1; fi
 done
+echo 'Make a 20 second video about a lost umbrella' > "$PROMPT_FILE"
+result=$(bash -eu "$scratch/select.sh")
+grep -qx 'STYLE_SELECTED=1' <<< "$result"
+grep -q 'Male offscreen narrator' <<< "$result"
 echo 'PROFILE: preschool 16:9 DM-015' > "$PROMPT_FILE"
 result=$(bash -eu "$scratch/select.sh")
 grep -qx 'PROFILE=1' <<< "$result"
