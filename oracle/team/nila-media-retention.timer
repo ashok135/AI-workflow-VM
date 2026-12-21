@@ -1,0 +1,9 @@
+[Unit]
+Description=Daily video cleanup at 03:00 IST
+
+[Timer]
+OnCalendar=*-*-* 21:30:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

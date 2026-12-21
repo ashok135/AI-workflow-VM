@@ -1,0 +1,9 @@
+[Unit]
+Description=Clean verified deliveries and expired render scratch files
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 %h/team/media_retention.py --apply
+TimeoutStartSec=300
+Restart=on-failure
+RestartSec=3h
