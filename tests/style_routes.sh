@@ -22,6 +22,7 @@ echo 'Make a 20 second video about a lost umbrella' > "$PROMPT_FILE"
 result=$(bash -eu "$scratch/select.sh")
 grep -qx 'STYLE_SELECTED=1' <<< "$result"
 grep -q 'night_shift_reference.html' <<< "$result"
+grep -q 'const storyCamera =' <<< "$result"
 grep -q 'layered Canvas2D' <<< "$result"
 grep -q 'Male offscreen narrator' <<< "$result"
 echo 'PROFILE: preschool 16:9 DM-015' > "$PROMPT_FILE"

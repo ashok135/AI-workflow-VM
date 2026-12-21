@@ -107,6 +107,16 @@ Keep a recognizable silhouette, wardrobe and scale. Compose a foreground edge, p
 Style 1 caption override: sentence case white, dark narrow outline, 35px at 720 wide, no bouncing, colored word or opaque bar. Clear on silence and leave the clue unobstructed. Match actions to speech and any available sound cues; never claim an unproduced sound effect. Check every timed beat including the final frame.
 RICK_DIRECTION
 )"
+  if ! grep -Eiq '16:9|long[- ]form|horizontal|1920x1080' "$PROMPT_FILE"; then
+    CAMERA_LIB="$(dirname "$CATALOG")/templates/story_camera.js"
+    PROMPT_TEXT+=$'\n'"$(cat <<'STORY_CAMERA'
+Style 1 portrait cinematography: for each beat record the shot size, subject, moving action, camera landing point and light source in storyboard.camera. Show a real change between shots, not a loop of identical push-ins. For example, track a falling object down a continuous section of a building, cut to the landing and hold the reaction. Use a wide view when geography matters, an insert only when it exposes new evidence. Match action direction across cuts. Stop the camera before the payoff; allow a short still beat. Keep the camera still when movement adds nothing.
+Use a location palette from the helper below. Repeat the hero accent across locations. Layer cool window light, warm practical lamps and local shadows. Paint seams, textile patterns, wood grain, hand-lettered signs or weathering where they tell us something. Keep fine detail out of face silhouettes. Express surprise with posture and brows before a spoken response. Avoid copy-pasted crowd poses, decorative particles, uniform saturation and filler narration. Use original settings and designs.
+For Canvas2D inline this helper once in scene_full.html. Use storyCamera.shot with absolute seconds, timed beats and current critical bounds. Use layer depth 1 for interacting actors and props, .7 for distant scenery, 1.15 for foreground edges. Paint overscan beyond camera limits. Draw captions in screen space after restoring transforms. Use glow behind subjects at motivated light sources. Never import the helper at runtime.
+STORY_CAMERA
+)"
+    PROMPT_TEXT+=$'\n'"$(cat "$CAMERA_LIB")"
+  fi
 fi
 if [ "$STYLE_ID" = 6 ]; then
   PROMPT_TEXT+=$'\n'

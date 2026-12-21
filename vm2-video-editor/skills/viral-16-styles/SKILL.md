@@ -68,6 +68,13 @@ Generates **16 viral YouTube Shorts / explainer animation styles** (or develops 
 
 Style 1 direction: send STYLE: 1 and the exact requested duration. Unless the user explicitly wants 3D, use layered Canvas2D with parallax and the night_shift_reference.html rig, not billboard stickmen, forced camera orbits or automatic lip sync. Preserve warm skin, colorful costumes and lit textured surroundings even at night. Review the actual MP4 at every shot change and midpoint. Reject obscured faces, featureless gray crowds, oversized props or a flat expression through the reveal. Use one bounded correction before delivery.
 
+### Style 1 portrait camera and color checks
+Use the inline helpers from templates/story_camera.js with the original character rig. Frame actions, not a succession of talking heads. Establish the space, follow a cause into its consequence, then allow the expression to register. Vary this order to suit the story. Give each move a destination. Do not move a whole flat image in place of animating limbs and objects.
+
+Choose a daytime, interior or night palette per location. Keep one wardrobe accent recognizable as light changes. Separate the actor from the background by value as well as hue. Use saturated accents sparingly against quieter midtones. Show depth through foreground edges, cast shadows, worn surfaces and different rates of movement. Keep important contacts on the same depth plane.
+
+Review a contact sheet from the final render: first frame, midpoint and landing of each move, and final reaction with captions. Check for exposed canvas edges, cropped hands, sliding feet, flat faces, clipped highlights and washed-out night scenes. If two shots communicate the same fact, use the second to show a consequence instead. Do not spend another generation pass on cosmetic variation alone.
+
 ## The 16 Viral Styles Catalog
 
 For scheduled Shorts use the Sheet Skill number, not the daily slot. Include a standalone STYLE: N line in the AGY prompt. The wrapper reads the selected row below. Names are references only, not instructions to reproduce protected work.
