@@ -18,36 +18,15 @@
       width: 720px;
       height: 1280px;
     }
+    #canvas-container::after {
+      content: ""; position: absolute; inset: 0; pointer-events: none;
+      background: radial-gradient(ellipse at 48% 43%, transparent 45%, rgba(20,12,36,.29));
+    }
     #captions {
-      position: absolute;
-      left: 36px;
-      right: 36px;
-      bottom: 148px;
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
-      align-items: center;
-      gap: 16px;
-      text-align: center;
-      pointer-events: none;
-    }
-    .word {
-      font-size: 44px;
-      line-height: 1.15;
-      color: #FFFFFF;
-      text-transform: uppercase;
-      -webkit-text-stroke: 8px #000000;
-      paint-order: stroke fill;
-      text-shadow: 0 8px 0 #000000, 0 14px 28px rgba(0,0,0,0.65);
-      display: inline-block;
-      margin: 0 6px;
-    }
-    .word.emphasis {
-      color: #FDE047;
-    }
-    .word.active {
-      color: #FFE600;
-      transform: scale(1.16) translateY(-5px);
+      position: absolute; left: 50px; width: 570px; bottom: 265px;
+      color: white; font: 750 35px/1.24 Arial, sans-serif; text-align: center;
+      text-wrap: balance; -webkit-text-stroke: 5px #17151c; paint-order: stroke fill;
+      text-shadow: 0 3px 4px #1119; overflow-wrap: anywhere;
     }
   </style>
 </head>
@@ -168,12 +147,43 @@
     scene.add(rugInner);
 
     // Walls & Baseboard
-    const wallMat = new THREE.MeshStandardMaterial({ color: '#F1F5F9', roughness: 0.85 });
+    const wallMat = new THREE.MeshStandardMaterial({ color: '#aac7bf', roughness: 0.85 });
     const trimMat = new THREE.MeshStandardMaterial({ color: '#FFFFFF', roughness: 0.6 });
     const backWall = new THREE.Mesh(new THREE.BoxGeometry(20, 7, 0.3), wallMat);
     backWall.position.set(0, 3.5, -2.6);
     backWall.receiveShadow = true;
     scene.add(backWall);
+
+    // Reusable recessed skyline and shelf kit. Keep silhouettes clear of the actor.
+    function detail(x, y, z, w, h, d, color) {
+      const piece = new THREE.Mesh(new THREE.BoxGeometry(w, h, d),
+        new THREE.MeshStandardMaterial({color, roughness: .78}));
+      piece.position.set(x, y, z);
+      piece.receiveShadow = true;
+      scene.add(piece);
+      return piece;
+    }
+    const walnut = '#644038';
+    detail(.35, 2.4, -2.39, 2.24, 2.58, .09, walnut);
+    const sky = detail(.35, 2.4, -2.32, 2.07, 2.41, .04, '#8cccee');
+    for (let i = 0; i < 7; i++) {
+      const x = -.53 + i * .294;
+      const h = .54 + (i * 7 % 5) * .19;
+      detail(x, 1.2 + h/2, -2.27, .29, h, .07, ['#455977','#677995','#99594a'][i%3]);
+      for (let j = 0; j < 3; j++)
+        detail(x, 1.27 + j*.16, -2.22, .13, .08, .03, j===i%3 ? '#ffe694' : '#263452');
+    }
+    detail(.35, 2.4, -2.18, .055, 2.52, .07, walnut);
+    detail(.35, 2.64, -2.18, 2.16, .055, .07, walnut);
+    detail(.35, 1.18, -2.12, 2.37, .11, .46, walnut);
+    for (const x of [-3.68, 2.63]) {
+      detail(x, 2.05, -2.18, 1.42, .09, .42, walnut);
+      for (let i=0; i<8; i++) {
+        const h = .32 + (i*3%5)*.065;
+        detail(x-.54+i*.14,2.10+h/2,-2.19,.125,h,.28,
+          ['#ac433a','#dca048','#285363','#f1d3a9'][i%4]);
+      }
+    }
 
     const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.3, 7, 16), wallMat);
     leftWall.position.set(-5.2, 3.5, 2.0);
@@ -300,7 +310,7 @@
     const slotKnob = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 14), new THREE.MeshStandardMaterial({ color: '#EF4444' }));
     slotKnob.position.set(0.65, 1.52, 0);
     slotGroup.add(slotCab, slotScreen, slotArm, slotKnob);
-    slotGroup.position.set(-1.35, 0, -0.4);
+    slotGroup.position.set(-.84, 0, -0.4);
     slotGroup.scale.set(0, 0, 0);
     scene.add(slotGroup);
 
@@ -356,7 +366,7 @@
 
     const charPlane = new THREE.Mesh(
       new THREE.PlaneGeometry(1.9, 2.49),
-      new THREE.MeshBasicMaterial({ map: charTex, transparent: true, alphaTest: 0.12, side: THREE.DoubleSide })
+      new THREE.MeshBasicMaterial({ map: charTex, toneMapped: false, transparent: true, alphaTest: 0.12, side: THREE.DoubleSide })
     );
     charPlane.position.set(0, 1.245, 0);
     charPlane.castShadow = true;
@@ -455,7 +465,7 @@
       // Torso
       cctx.beginPath();
       cctx.roundRect(cx - 32, shoulderY - 10, 64, 175 - slump * 0.4, 32);
-      cctx.fillStyle = '#FFFFFF';
+      cctx.fillStyle = "#158783";
       cctx.fill();
       cctx.lineWidth = 10;
       cctx.strokeStyle = '#0F172A';
@@ -487,11 +497,15 @@
       // Bean Head
       cctx.save();
       cctx.translate(cx, shoulderY - 102);
-      cctx.rotate(headTilt);
+      cctx.rotate(headTilt + .025 * Math.sin(clock * 3.2));
 
       cctx.beginPath();
       cctx.ellipse(0, 0, 96, 86, 0, 0, Math.PI * 2);
-      cctx.fillStyle = '#FFFFFF';
+      const faceLight = cctx.createRadialGradient(-32, -42, 16, 0, 0, 100);
+      faceLight.addColorStop(0, '#fffdf3');
+      faceLight.addColorStop(.72, '#fff1dc');
+      faceLight.addColorStop(1, '#dcad92');
+      cctx.fillStyle = faceLight;
       cctx.fill();
       cctx.lineWidth = 11;
       cctx.strokeStyle = '#0F172A';
@@ -501,7 +515,14 @@
       const ex = lookX * 14;
       const ey = lookY * 10;
       [-34 + ex, 34 + ex].forEach((eyeX, idx) => {
-        if (tired) {
+        if ((clock + .32 * Math.sin(clock)) % 3.4 < .115 && clock > .2) {
+          cctx.beginPath();
+          cctx.moveTo(eyeX - 13, -6 + ey);
+          cctx.lineTo(eyeX + 13, -6 + ey);
+          cctx.strokeStyle = '#0F172A';
+          cctx.lineWidth = 7;
+          cctx.stroke();
+        } else if (tired) {
           // Half-shut tired eyes + red bags
           cctx.beginPath();
           cctx.arc(eyeX, -4 + ey, 14, 0, Math.PI, false);
@@ -563,48 +584,45 @@
       charTex.needsUpdate = true;
     }
 
-    // --- Timings & Mixed White/Yellow-Pop Captions ---
-    const EMPHASIS_WORDS = new Set([
-      'FIVE', 'MINUTES', 'TWO', 'HOURS', 'JUNGLE', 'VANISH', 'WILLPOWER',
-      'DOPAMINE', 'REWARD', 'LOOP', 'CASINOS', 'SLOT', 'MACHINES',
-      'ENDING', 'STOP', 'BURNING', 'THREE', 'PERCENT', 'FOUR', 'FUTURE', 'SELF'
-    ]);
-
-    let timings = { duration: 36.0, beats: [], words: [] };
-    window.setTimings = (data) => { timings = data; };
-
+    let timings = { beats: [], words: [] };
+    let phrases = [], clock = 0;
     const captionsEl = document.getElementById('captions');
-    function updateCaptions(t) {
-      const words = timings.words || [];
-      if (!words.length) return;
-      let activeIdx = words.findIndex((w) => t >= w.start && t <= w.end);
-      if (activeIdx === -1) {
-        for (let i = words.length - 1; i >= 0; i--) {
-          if (t >= words[i].start) { activeIdx = i; break; }
+    window.setTimings = (data) => {
+      timings = data;
+      phrases = [];
+      for (const word of data.words || []) {
+        const text = String(word.word ?? word.text ?? '').trim();
+        if (!text) continue;
+        const prev = phrases.at(-1);
+        if (!prev || prev.count >= 4 || word.start - prev.end > .22 ||
+            /[.!?,;:]$/.test(prev.text) || prev.text.length + text.length > 26) {
+          phrases.push({start: word.start, end: word.end, text, count: 1});
+        } else {
+          prev.text += ' ' + text;
+          prev.end = word.end;
+          prev.count++;
         }
       }
-      if (activeIdx === -1) activeIdx = 0;
-
-      const chunkSize = 2;
-      const chunkStart = Math.floor(activeIdx / chunkSize) * chunkSize;
-      const chunk = words.slice(chunkStart, chunkStart + chunkSize);
-
-      captionsEl.innerHTML = chunk
-        .map((w, idx) => {
-          const isCurrent = (chunkStart + idx) === activeIdx;
-          return `<span class="word ${isCurrent ? 'active' : ''}">${w.word}</span>`;
-        })
-        .join('');
+    };
+    function updateCaptions(t) {
+      const text = phrases.find(p => t >= p.start && t < p.end)?.text || '';
+      if (captionsEl.textContent === text) return;
+      captionsEl.textContent = text;
+      for (let size = 35; size >= 26; size--) {
+        captionsEl.style.fontSize = size + 'px';
+        if (captionsEl.scrollHeight <= Math.ceil(size * 2.5)) break;
+      }
     }
 
     // --- Deterministic Frame Renderer ---
     window.renderAtTime = (t) => {
+      clock = t;
       updateCaptions(t);
       const beats = timings.beats;
-      if (!beats || beats.length < 7) return;
+      if (!beats?.length) throw new Error("Missing storyboard beats");
 
       let bIdx = beats.findIndex((b) => t >= b.start && t < b.end);
-      if (bIdx === -1) bIdx = beats.length - 1;
+      if (bIdx === -1) bIdx = Math.max(0, beats.findLastIndex(b => b.start <= t));
       const b = beats[bIdx];
       const u = clamp01((t - b.start) / Math.max(0.1, b.end - b.start));
 
@@ -621,6 +639,7 @@
 
       // Day vs Night lighting
       const isNight = (bIdx === 5);
+      sky.material.color.set(isNight ? "#253459" : "#8cccee");
       scene.background.lerpColors(bgDay, bgNight, isNight ? 1 : 0);
       sunLight.intensity = isNight ? 0.55 : 1.95;
       hemiLight.intensity = isNight ? 0.45 : 1.15;
@@ -630,7 +649,7 @@
       hourHand.rotation.z = bIdx === 0 ? -u * Math.PI * 0.35 : -Math.PI * 0.35;
 
       if (bIdx === 0) {
-        // BEAT 1: Wide bedroom shot -> push-in on character glued to phone + spinning clock
+        // BEAT 1: Close-up -> reveal on character glued to phone + spinning clock
         charPlane.position.set(-0.9, 1.245, -0.3);
         drawCharacter2D({
           walkCycle: t * 4,
@@ -642,8 +661,9 @@
           mouthOpen,
           expression: 'neutral'
         });
-        camera.position.set(lerp(0.8, -0.4, easeOutCubic(u)), lerp(2.5, 1.8, easeOutCubic(u)), lerp(6.6, 4.3, easeOutCubic(u)));
-        camera.lookAt(-1.2, 1.65, -0.9);
+        const pull = easeInOutCubic((u - .12) / .86);
+        camera.position.set(-.7 + pull * .9, 1.52 + pull * .45, 1.58 + pull * 1.85);
+        camera.lookAt(-.9, 1.17 - .02 * pull, -.3);
 
       } else if (bIdx === 1) {
         // BEAT 2: Tracking side-to-3/4 shot as character paces across the rug
@@ -691,7 +711,7 @@
 
       } else if (bIdx === 3) {
         // BEAT 4: 3/4 Medium shot revealing 3D Slot Machine beside character
-        charPlane.position.set(0.55, 1.245, 0.35);
+        charPlane.position.set(0.36, 1.245, 0.35);
         slotGroup.scale.setScalar(easeOutBack(clamp01(u / 0.22)));
         slotKnob.position.y = 1.52 - Math.max(0, Math.sin(t * 6)) * 0.25;
 
@@ -703,8 +723,8 @@
           mouthOpen,
           expression: 'shock'
         });
-        camera.position.set(lerp(1.4, 0.8, u), 1.9, lerp(5.2, 4.5, u));
-        camera.lookAt(-0.35, 1.35, 0.0);
+        camera.position.set(lerp(.4, .1, u), 1.72, lerp(5.65, 5.32, u));
+        camera.lookAt(-0.37, 1.18, 0.0);
 
       } else if (bIdx === 4) {
         // BEAT 5: High-angle shot + infinite scrolling 3D feed cards behind
@@ -730,8 +750,8 @@
         // BEAT 6: Late-night blue lighting + 3% battery beside character
         charPlane.position.set(0.1, 1.245, 0.4);
         batPlane.visible = true;
-        batPlane.position.set(1.15, 1.45 + Math.sin(t * 4) * 0.05, 0.45);
-        batPlane.lookAt(camera.position);
+        batPlane.position.set(0.1, 1.99 + Math.sin(t * 4) * 0.05, 0.45);
+
 
         phoneGlowLight.position.set(0.1, 1.35, 0.9);
         phoneGlowLight.color.set('#38BDF8');
@@ -746,7 +766,8 @@
           mouthOpen
         });
         camera.position.set(0.3, 1.65, lerp(4.5, 3.6, easeOutCubic(u)));
-        camera.lookAt(0.25, 1.35, 0.4);
+        camera.lookAt(0.1, 1.34, 0.4);
+        batPlane.lookAt(camera.position);
 
       } else {
         // BEAT 7: Bright morning return, phone placed on far desk, smug point at camera!
@@ -765,6 +786,7 @@
         camera.lookAt(0.3, 1.4, 0.55);
       }
 
+      charPlane.position.y = 1.095; // account for transparent margin below shoes
       charPlane.lookAt(camera.position.x, charPlane.position.y, camera.position.z);
       renderer.render(scene, camera);
     };

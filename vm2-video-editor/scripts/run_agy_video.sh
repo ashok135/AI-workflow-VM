@@ -93,6 +93,16 @@ if [ "$PRESCHOOL_AUDIO" = 0 ]; then
   fi
   PROMPT_TEXT+=$'\nUse a topic-specific demonstration rather than interchangeable stock scenes. If the opening still works after swapping the topic noun, rewrite it. Use concrete spoken language, not generic hype. Show the cause before naming it. Give each cut a reason. Do not invent quotes, sources, statistics or evidence. Anchor motion to absolute speech time. For Three.js clips use AnimationMixer.setTime(t) with fixed initial state. Keep the same subject and spatial landmarks through cuts. No copied assets or branded characters. Finish on a visible consequence, not a generic CTA.'
 fi
+if [ "$STYLE_ID" = 1 ]; then
+  PROMPT_TEXT+="$(cat <<'RICK_DIRECTION'
+
+STYLE 1 — Cinematic character story. Read templates/scene_full.html under the viral-16-styles skill as a rig, not a script. Adapt its character drawing, lighting and timed caption helpers into the job's standalone scene_full.html. Do not edit the template. Replace the example bedroom, phone, clock and seven hardcoded shots with this brief's cast, setting, props and beat count.
+Stage an original visual mystery around the scheduled fact. Start mid-action on a specific clue. Show what the character expects, change one thing in view, cut to the evidence, then show their reaction and replay the clue with its explanation. No invented crime, copied character, dialogue, plot or branding. Do not force a twist unsupported by the science.
+Keep a recognizable silhouette, wardrobe and scale. Compose a foreground edge, playable midground and detailed distant layer with motivated light and contact shadows. Track alongside the actor; cut on movement to a hand or prop insert, then an eyeline-matched reaction. Maintain screen direction. Show anticipation, grip, weight shift and release. Let eyes lead the head and fingers; avoid idle lip flapping during offscreen narration.
+Style 1 caption override: sentence case white, dark narrow outline, 35px at 720 wide, no bouncing, colored word or opaque bar. Clear on silence and leave the clue unobstructed. Match actions to speech and any available sound cues; never claim an unproduced sound effect. Check every timed beat including the final frame.
+RICK_DIRECTION
+)"
+fi
 if [ "$STYLE_ID" = 6 ]; then
   PROMPT_TEXT+=$'\n'
   PROMPT_TEXT+="$(cat <<'MECHANISM'
@@ -113,6 +123,9 @@ CMD=(
   --add-dir /data/workspace/video-editor
   --add-dir "$JOB_DIR"
 )
+if [ "$STYLE_ID" = 1 ]; then
+  CMD+=(--add-dir "$(dirname "$CATALOG")/templates")
+fi
 if [ -n "$MODEL_ARG" ]; then
   CMD+=(--model "$MODEL_ARG")
 fi
