@@ -50,5 +50,26 @@ const storyCamera = (() => {
     const y = (top + bottom) / 2 + (kind === 'reaction' ? 75 : 0) / z;
     return shot(t, start, start + (end-start)*.55, [x,y,z*.91], [x,y,z], bounds);
   }
-  return {palettes,shot,layer,glow,detail};
+  // A connected two-link arm or leg. Reuse the returned wrist as the prop anchor.
+  function limb(x, y, targetX, targetY, upper, lower, bend = 1) {
+    const dx = targetX-x, dy = targetY-y;
+    const d = clamp(Math.hypot(dx,dy), Math.abs(upper-lower)+.001, upper+lower-.001);
+    const axis = Math.atan2(dy,dx);
+    const angle = axis + Math.sign(bend) * Math.acos(clamp(
+      (upper*upper + d*d - lower*lower)/(2*upper*d), -1, 1));
+    return {jointX:x+upper*Math.cos(angle), jointY:y+upper*Math.sin(angle),
+            tipX:x+d*Math.cos(axis), tipY:y+d*Math.sin(axis)};
+  }
+  // Interpolate arbitrary pose values at absolute times, not wall-clock frames.
+  function poseAt(t, keys) {
+    if (t <= keys[0][0]) return keys[0].slice(1);
+    for (let i=1; i<keys.length; i++) {
+      const a=keys[i-1], b=keys[i];
+      if (t > b[0]) continue;
+      const u=(t-a[0])/(b[0]-a[0]);
+      return a.slice(1).map((v,j)=>v+(b[j+1]-v)*u*u*(3-2*u));
+    }
+    return keys[keys.length-1].slice(1);
+  }
+  return {palettes,shot,layer,glow,detail,limb,poseAt};
 })();

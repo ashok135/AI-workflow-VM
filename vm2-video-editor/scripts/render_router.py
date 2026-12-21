@@ -25,6 +25,30 @@ KAGGLE_RUNNER = "/data/workspace/video-editor/kaggle-gpu-engine/kaggle_gpu_runne
 TEMPLATE_RENDER_MJS = "/data/home/.hermes/skills/viral-16-styles/templates/render.mjs"
 
 
+def motion_report(path):
+    """Sample the action area only. A cut is not sustained motion."""
+    raw = subprocess.check_output([
+        'ffmpeg', '-v', 'error', '-threads', '2', '-i', str(path), '-an',
+        '-vf', 'fps=4,scale=90:160,crop=90:100:0:6,format=gray',
+        '-f', 'rawvideo', '-'], timeout=120)
+    size = 9000
+    if len(raw) < 2 * size or len(raw) % size:
+        raise ValueError('Cannot measure scene motion')
+    motion = []
+    for i in range(size, len(raw), size):
+        motion.append(sum(abs(a-b) > 14 for a,b in
+                          zip(raw[i-size:i], raw[i:i+size])) / size)
+    quiet = []
+    for i in range(len(motion)-7):
+        if max(motion[i:i+8]) < .005:
+            if quiet and quiet[-1][1] >= i/4:
+                quiet[-1][1] = i/4 + 2
+            else:
+                quiet.append([i/4, i/4 + 2])
+    return {'low_motion_seconds': quiet,
+            'active_fraction': round(sum(m >= .005 for m in motion)/len(motion), 3)}
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--mode", choices=["web3d", "blender"], required=True)
@@ -113,6 +137,13 @@ def main():
             run_bounded(['bash', '-o', 'pipefail', '-c', command],
                         cwd=str(work_dir), env=env, check=True)
             qc = check_output()
+        if oh > ow:
+            motion = motion_report(out_mp4)
+            qc['motion'] = motion
+            print('SCENE_MOTION', motion, flush=True)
+            if any(b-a >= 4 for a,b in motion['low_motion_seconds']) or (
+                    duration >= 10 and motion['active_fraction'] < .2):
+                raise RuntimeError(f'QC_FAIL: static action area; revise subject animation: {motion}')
         qc.update(backend=backend, render_seconds=round(monotonic() - started, 2))
         publish(qc)
         print(f"ROUTER_OK (web3d-{backend}): {final_mp4} {qc}")

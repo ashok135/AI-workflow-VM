@@ -13,6 +13,7 @@ for n in {1..16}; do
   result=$(bash -eu "$scratch/select.sh")
   grep -qx "STYLE_SELECTED=$n" <<< "$result"
   grep -q "Original style $n:" <<< "$result"
+  grep -q 'SHORTS SCRIPT AND MOTION PASS' <<< "$result"
 done
 for invalid in 'STYLE: 17' 'DM-013' $'STYLE: 1\nSTYLE: 13'; do
   echo "$invalid" > "$PROMPT_FILE"
@@ -24,6 +25,8 @@ grep -qx 'STYLE_SELECTED=1' <<< "$result"
 grep -q 'night_shift_reference.html' <<< "$result"
 grep -q 'const storyCamera =' <<< "$result"
 grep -q 'function detail(t,' <<< "$result"
+grep -q 'function limb(' <<< "$result"
+grep -q 'function poseAt(' <<< "$result"
 grep -q 'STYLE 1 performance pass' <<< "$result"
 grep -q 'layered Canvas2D' <<< "$result"
 grep -q 'Male offscreen narrator' <<< "$result"

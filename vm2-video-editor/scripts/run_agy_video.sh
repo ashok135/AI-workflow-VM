@@ -119,6 +119,7 @@ STORY_CAMERA
 STYLE 1 performance pass, inside this same generation: narration should sound like someone noticing something, not a lecturer reading labels. Open with a specific action, then a surprising contrast. Let the character try, predict, get surprised and revise their idea. Use short spoken sentences and let one reaction play without narration. Show evidence before naming a concept. Separate hypotheses from established facts. Never invent an explanation for a twist.
 Use multiple visual shots within a long narration beat. In the first five seconds cut from the action to a contrasting detail and a readable reaction. Do not park a presenter next to a diagram. In Canvas2D call storyCamera.detail for a real reaction close-up using just the animated head bounds, and again with kind 'insert' on the key object. Whole-cast bounds silently prevent close-ups. Cut directly between scales; alternate viewpoint (profile, over-shoulder, top-down or low angle) by redrawing the subject, not rotating the same flat image. Preserve screen direction. Move closer only when it adds information.
 Use an anticipation pose, fast change and a held reaction with a new silhouette: gaze snaps first, asymmetric brows, eyelids widen, jaw changes shape, shoulders recoil, hand stops or reaches. Then settle. Never leave a character smiling through a surprise. Show the cause and reaction separately. Design organic silhouettes from tapered curves, jointed limbs, overlapping volumes and visible weight at contact. For animal and anatomy diagrams check proportions and recognizable landmarks; do not pretend floating circles, tubes or arbitrary rings are realistic models. Simplify honestly and label schematic views.
+Use storyCamera.poseAt(t, [[time,x,y,tilt], ...]) for anticipation, reach, contact, overshoot and settle. Use storyCamera.limb for jointed reaches. Keep held props attached to the returned tip until release. Lock the planted foot in world coordinates while the hips travel. Turn the shoulder and shift weight before stepping. During an insert hide unrelated actors that would be cut off at the edge.
 ACTING
 )"
     PROMPT_TEXT+=$'\n'"$(cat "$CAMERA_LIB")"
@@ -138,6 +139,14 @@ fi
 
 if ! grep -Eiq '16:9|long[- ]form|horizontal|1920x1080' "$PROMPT_FILE"; then
   PROMPT_TEXT+=$'\nShorts use Andrew male narration. The renderer overlays Like, Subscribe and a bell during the last 2.6 seconds. Do not draw duplicate buttons or read a generic outro. Keep captions above y=1050 and key action clear of y=1060..1140 on a 720x1280 frame.'
+fi
+if ! grep -Eiq '16:9|long[- ]form|horizontal|1920x1080' "$PROMPT_FILE"; then
+  PROMPT_TEXT+="$(cat <<'ACTION_BRIEF'
+
+SHORTS SCRIPT AND MOTION PASS (same call): Start with an irreversible action, strange result or test the viewer can see in the first second. A specific verb beats a generic question. Keep the title true to what happened; an attempted second sale is not two completed sales. Give the subject a goal, show the obstacle, then pay off the opening with a visible consequence. Read the lines aloud mentally. Cut filler, repeat explanations and unsupported claims. Let a short silence carry a discovery. Finish the story before the automatic Subscribe pulse, but keep the action evolving under it.
+For each beat give storyboard.action a timed sequence of distinct start, contact and result poses and implement them in renderAtTime. Example: a bidder pushes the envelope across felt, the other hand pins it, the bidder hesitates, the envelope slips away. For diagrams trace a force and show its effect; for objects show cause, motion and settling. Do not hold a talking portrait, a sign or a group tableau for an entire line. No fake motion via shaking, confetti, drifting backgrounds or slow zooms over a still. Use body motion, interaction and changes to the subject itself. Preserve meaningful short holds. Audit the opening and last seconds without captions; the scene must still tell the story.
+ACTION_BRIEF
+)"
 fi
 CMD=(
   /data/home/.local/bin/agy

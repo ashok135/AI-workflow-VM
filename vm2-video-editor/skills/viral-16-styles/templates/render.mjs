@@ -164,11 +164,12 @@ const endCue = HEIGHT > WIDTH && timings.endCue !== false ? await page.evaluateH
     <style>
       section{display:flex;align-items:center;gap:14px;background:#101520f2;color:white;
         padding:8px 16px;border-radius:36px;font:700 25px Arial,sans-serif;box-shadow:0 3px 12px #0005}
-      b{background:#cf1929;padding:9px 20px;border-radius:28px}
+      b{position:relative;background:#cf1929;padding:9px 20px;border-radius:28px}
+      i{position:absolute;inset:-3px;border:3px solid #ffcc66;border-radius:32px;opacity:0}
       svg{width:32px;height:32px;fill:currentColor}
     </style>
     <section><svg viewBox="0 0 24 24"><path d="M1 10h4v12H1zM7 10l5-8q4 0 2 7h6q4 0 2 5l-2 6q-.5 2-3 2H7z"/></svg>Like
-    <b>Subscribe</b>
+    <b>Subscribe<i></i></b>
     <svg viewBox="0 0 24 24"><path d="M10 4a2 2 0 1 1 4 0q5 1 5 8v3l3 4H2l3-4v-3q0-7 5-8M9 20h6a3 3 0 0 1-6 0"/></svg></section>`;
   document.body.append(panel);
   return panel;
@@ -185,7 +186,17 @@ for (let i = 0; i < totalFrames; i++) {
   if (endCue && t >= cueStart) {
     await endCue.evaluate((panel, age) => {
       const [like, bell] = panel.shadowRoot.querySelectorAll('svg');
+      const enter = Math.min(1, age / .28);
       panel.style.opacity = Math.min(1, age * 7);
+      panel.style.translate = '0 ' + 22*(1-enter)**3 + 'px';
+      const button = panel.shadowRoot.querySelector('b');
+      const pulse = panel.shadowRoot.querySelector('i');
+      const phase = Math.max(0, Math.min(1, (age-.65)/.58));
+      const press = Math.sin(phase * Math.PI * 2);
+      button.style.transform = 'scale(' + (1 - .095 * press) + ')';
+      pulse.style.opacity = Math.sin(Math.PI * phase);
+      pulse.style.transform = 'scale(' + (1 + phase * .22) + ')';
+      like.style.transform = 'scale(' + (1+.3*Math.sin(Math.PI*Math.min(1,age/.6))) + ')';
       like.style.color = age > .35 ? '#70ceff' : 'white';
       const ring = Math.max(0, age - 1.15);
       bell.style.color = ring ? '#ffcf51' : 'white';
