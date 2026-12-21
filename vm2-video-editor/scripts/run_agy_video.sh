@@ -115,6 +115,12 @@ Use a location palette from the helper below. Repeat the hero accent across loca
 For Canvas2D inline this helper once in scene_full.html. Use storyCamera.shot with absolute seconds, timed beats and current critical bounds. Use layer depth 1 for interacting actors and props, .7 for distant scenery, 1.15 for foreground edges. Paint overscan beyond camera limits. Draw captions in screen space after restoring transforms. Use glow behind subjects at motivated light sources. Never import the helper at runtime.
 STORY_CAMERA
 )"
+    PROMPT_TEXT+=$'\n'"$(cat <<'ACTING'
+STYLE 1 performance pass, inside this same generation: narration should sound like someone noticing something, not a lecturer reading labels. Open with a specific action, then a surprising contrast. Let the character try, predict, get surprised and revise their idea. Use short spoken sentences and let one reaction play without narration. Show evidence before naming a concept. Separate hypotheses from established facts. Never invent an explanation for a twist.
+Use multiple visual shots within a long narration beat. In the first five seconds cut from the action to a contrasting detail and a readable reaction. Do not park a presenter next to a diagram. In Canvas2D call storyCamera.detail for a real reaction close-up using just the animated head bounds, and again with kind 'insert' on the key object. Whole-cast bounds silently prevent close-ups. Cut directly between scales; alternate viewpoint (profile, over-shoulder, top-down or low angle) by redrawing the subject, not rotating the same flat image. Preserve screen direction. Move closer only when it adds information.
+Use an anticipation pose, fast change and a held reaction with a new silhouette: gaze snaps first, asymmetric brows, eyelids widen, jaw changes shape, shoulders recoil, hand stops or reaches. Then settle. Never leave a character smiling through a surprise. Show the cause and reaction separately. Design organic silhouettes from tapered curves, jointed limbs, overlapping volumes and visible weight at contact. For animal and anatomy diagrams check proportions and recognizable landmarks; do not pretend floating circles, tubes or arbitrary rings are realistic models. Simplify honestly and label schematic views.
+ACTING
+)"
     PROMPT_TEXT+=$'\n'"$(cat "$CAMERA_LIB")"
   fi
 fi

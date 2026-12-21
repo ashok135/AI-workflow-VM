@@ -38,5 +38,17 @@ const storyCamera = (() => {
     ctx.fillRect(x-r,y-r,2*r,2*r);
     ctx.restore();
   }
-  return {palettes,shot,layer,glow};
+  // Cut to a new shot, not a slow push from the previous wide framing.
+  // Pass only the focus subject's current world-space bounds including hair.
+  function detail(t, start, end, bounds, kind = 'reaction', gaze = 0) {
+    const {left, top, right, bottom} = bounds;
+    const width = right - left, height = bottom - top;
+    if (!(width > 0 && height > 0)) throw new Error('Invalid detail bounds');
+    const size = kind === 'reaction' ? 305 : 420;
+    const z = Math.min(size / width, 590 / height);
+    const x = (left + right) / 2 + clamp(gaze, -1, 1) * 42 / z;
+    const y = (top + bottom) / 2 + (kind === 'reaction' ? 75 : 0) / z;
+    return shot(t, start, start + (end-start)*.55, [x,y,z*.91], [x,y,z], bounds);
+  }
+  return {palettes,shot,layer,glow,detail};
 })();
