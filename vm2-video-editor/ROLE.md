@@ -17,8 +17,8 @@ Use single-agent AGY for all routine videos and thumbnails; do not invoke `/swar
 - **Render Quality (`render_router.py`):** Native `1080x1920` (`9:16` default) or `1920x1080` (`16:9` long-form/kids) at `24fps`, `-crf 15` (SwiftShader WebGL or Kaggle T4 `--mode blender --queue-timeout 90` / `ssh lightning` if GPU+ffmpeg attached).
 - **Voices (`tts_and_qc.py`):**
   - Short #1 (2.5D Zelva #5): `en-US-AndrewMultilingualNeural` (`+8%`, fallback `am_michael`)
-  - Short #2 (2D Rick's #1): `en-US-AndrewMultilingualNeural` (`+6%`, fallback `am_michael`)
-  - Kids Long-Form (`16:9`): `en-US-AndrewMultilingualNeural` (`+2%` male narrator, fallback `am_michael`)
+  - Short #2 (2D Rick's #1): `en-US-AndrewMultilingualNeural` (`+8%`, fallback `am_michael`)
+  - Kids Long-Form (16:9): local male narrator am_michael.
   - **Zero-Gap Captions:** Exact `2`-word chunks (`#FFFFFF` + active `#FFE600` pop), `0` silence padding between beats.
 - **QC Gate:** Run `tts_and_qc.qc_verify_mp4(check_visual=True)` and verify non-blank sample frames + thumbnail before marking `verified: true` in `status.json`.
 

@@ -154,6 +154,26 @@ if (!canvasOk.ok || pageErrors.length > 0) {
 }
 log(`WebGL preflight OK (${WIDTH}x${HEIGHT} @ ${FPS}fps, spread=${canvasOk.spread}). Rendering ${totalFrames} frames...`);
 
+// Composite outside the scene so every portrait style gets one timed end cue.
+const cueStart = Math.max(0, timings.duration - Math.min(2.6, timings.duration / 3));
+const endCue = HEIGHT > WIDTH && timings.endCue !== false ? await page.evaluateHandle((width) => {
+  const panel = document.createElement('div');
+  panel.style.cssText = 'position:fixed;left:47%;top:83%;z-index:2147483647;pointer-events:none;opacity:0;transform-origin:top center';
+  panel.style.transform = 'translateX(-50%) scale(' + width / 720 + ')';
+  panel.attachShadow({mode:'open'}).innerHTML = `
+    <style>
+      section{display:flex;align-items:center;gap:14px;background:#101520f2;color:white;
+        padding:8px 16px;border-radius:36px;font:700 25px Arial,sans-serif;box-shadow:0 3px 12px #0005}
+      b{background:#cf1929;padding:9px 20px;border-radius:28px}
+      svg{width:32px;height:32px;fill:currentColor}
+    </style>
+    <section><svg viewBox="0 0 24 24"><path d="M1 10h4v12H1zM7 10l5-8q4 0 2 7h6q4 0 2 5l-2 6q-.5 2-3 2H7z"/></svg>Like
+    <b>Subscribe</b>
+    <svg viewBox="0 0 24 24"><path d="M10 4a2 2 0 1 1 4 0q5 1 5 8v3l3 4H2l3-4v-3q0-7 5-8M9 20h6a3 3 0 0 1-6 0"/></svg></section>`;
+  document.body.append(panel);
+  return panel;
+}, WIDTH) : null;
+
 for (let i = 0; i < totalFrames; i++) {
   const frameName = `frame_${String(i).padStart(4, '0')}.png`;
   const framePath = path.join(FRAMES_DIR, frameName);
@@ -162,6 +182,16 @@ for (let i = 0; i < totalFrames; i++) {
   }
   const t = i / FPS;
   await page.evaluate((time) => window.renderAtTime(time), t);
+  if (endCue && t >= cueStart) {
+    await endCue.evaluate((panel, age) => {
+      const [like, bell] = panel.shadowRoot.querySelectorAll('svg');
+      panel.style.opacity = Math.min(1, age * 7);
+      like.style.color = age > .35 ? '#70ceff' : 'white';
+      const ring = Math.max(0, age - 1.15);
+      bell.style.color = ring ? '#ffcf51' : 'white';
+      bell.style.transform = 'rotate(' + 24 * Math.sin(ring * 28) * Math.exp(-ring * 4) + 'deg)';
+    }, t - cueStart);
+  }
   const frame = await page.screenshot({ ...(stream ? {} : {path: framePath}), timeout: 60000, animations: 'disabled' });
   if (pageErrors.length) throw new Error(pageErrors[0]);
   if (stream && !process.stdout.write(frame)) await once(process.stdout, 'drain');

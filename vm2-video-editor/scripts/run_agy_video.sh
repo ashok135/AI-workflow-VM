@@ -118,6 +118,9 @@ MECHANISM
 )"
 fi
 
+if ! grep -Eiq '16:9|long[- ]form|horizontal|1920x1080' "$PROMPT_FILE"; then
+  PROMPT_TEXT+=$'\nShorts use Andrew male narration. The renderer overlays Like, Subscribe and a bell during the last 2.6 seconds. Do not draw duplicate buttons or read a generic outro. Keep captions above y=1050 and key action clear of y=1060..1140 on a 720x1280 frame.'
+fi
 CMD=(
   /data/home/.local/bin/agy
   -p "$PROMPT_TEXT"
