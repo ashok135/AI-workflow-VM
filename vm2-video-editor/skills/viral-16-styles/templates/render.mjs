@@ -2,6 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { once } from 'node:events';
 
 const ROOT = process.cwd();
 const SHARED_DIR = '/data/workspace/video-editor';
@@ -16,7 +17,10 @@ const HTML_FILE = process.argv[2] || 'scene_full.html';
 const OUT_DIR = process.argv[3] || 'frames';
 const TIMINGS_FILE = process.argv[4] || 'timings_full.json';
 const FRAMES_DIR = path.join(ROOT, OUT_DIR);
-fs.mkdirSync(FRAMES_DIR, { recursive: true });
+const stream = OUT_DIR === '-';
+const gpu = process.env.RENDER_REQUIRE_GPU === '1';
+const log = stream ? console.error : console.log;
+if (!stream) fs.mkdirSync(FRAMES_DIR, { recursive: true });
 
 const timings = JSON.parse(fs.readFileSync(path.join(ROOT, TIMINGS_FILE), 'utf8'));
 const WIDTH = Number(process.env.RENDER_WIDTH || timings.width || 720);
@@ -70,8 +74,8 @@ const browser = await chromium.launch({
     '--disable-dev-shm-usage',
     '--enable-webgl',
     '--use-gl=angle',
-    '--use-angle=swiftshader',
-    '--enable-unsafe-swiftshader',
+    ...(gpu ? ['--enable-gpu', '--use-angle=vulkan', '--enable-features=Vulkan', '--disable-software-rasterizer']
+            : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']),
     '--ignore-gpu-blocklist',
   ],
 });
@@ -97,7 +101,7 @@ await page.evaluate(async (data) => {
   window.renderAtTime(0);
 }, timings);
 
-const canvasOk = await page.evaluate(() => {
+const canvasOk = await page.evaluate((requireGPU) => {
   // Re-render frame 0 immediately before readback. With
   // preserveDrawingBuffer: false the canvas back-buffer is invalidated by
   // compositor presentation between evaluates, which can make readPixels
@@ -111,6 +115,12 @@ const canvasOk = await page.evaluate(() => {
     const gl = c.getContext('webgl2') || c.getContext('webgl');
     if (gl) {
       mode = 'webgl';
+      if (requireGPU) {
+        const ext = gl.getExtension('WEBGL_debug_renderer_info');
+        const renderer = ext && gl.getParameter(ext.UNMASKED_RENDERER_WEBGL);
+        if (!renderer || !/nvidia/i.test(renderer) || /swiftshader|llvmpipe/i.test(renderer))
+          return { ok: false, reason: 'Hardware WebGL unavailable', renderer };
+      }
       const px = new Uint8Array(4);
       for (let i = 0; i < 40; i++) {
         const x = Math.floor((c.width * ((i % 8) + 1)) / 9);
@@ -133,30 +143,33 @@ const canvasOk = await page.evaluate(() => {
     }
   }
   if (!vals.length) return { ok: false, reason: 'Neither WebGL nor 2D context available on <canvas>' };
+  if (requireGPU && mode !== 'webgl') return { ok: false, reason: 'Not WebGL' };
   const spread = Math.max(...vals) - Math.min(...vals);
   return { ok: spread > 10 || Math.max(...vals) > 90, mode, spread, maxSum: Math.max(...vals) };
-});
+}, gpu);
 if (!canvasOk.ok || pageErrors.length > 0) {
   await browser.close();
   server.close();
   throw new Error(`WEBGL_PREFLIGHT_FAIL: ${JSON.stringify(canvasOk)} pageErrors=${JSON.stringify(pageErrors)}`);
 }
-console.log(`WebGL preflight OK (${WIDTH}x${HEIGHT} @ ${FPS}fps, spread=${canvasOk.spread}). Rendering ${totalFrames} frames...`);
+log(`WebGL preflight OK (${WIDTH}x${HEIGHT} @ ${FPS}fps, spread=${canvasOk.spread}). Rendering ${totalFrames} frames...`);
 
 for (let i = 0; i < totalFrames; i++) {
   const frameName = `frame_${String(i).padStart(4, '0')}.png`;
   const framePath = path.join(FRAMES_DIR, frameName);
-  if (fs.existsSync(framePath)) {
+  if (!stream && fs.existsSync(framePath)) {
     continue;
   }
   const t = i / FPS;
   await page.evaluate((time) => window.renderAtTime(time), t);
-  await page.screenshot({ path: framePath, timeout: 60000, animations: 'disabled' });
+  const frame = await page.screenshot({ ...(stream ? {} : {path: framePath}), timeout: 60000, animations: 'disabled' });
+  if (pageErrors.length) throw new Error(pageErrors[0]);
+  if (stream && !process.stdout.write(frame)) await once(process.stdout, 'drain');
   if (i % 72 === 0) {
-    console.log(`Rendered frame ${i}/${totalFrames}`);
+    log(`Rendered frame ${i}/${totalFrames}`);
   }
 }
 
 await browser.close();
 server.close();
-console.log('Done rendering frames.');
+log('Done rendering frames.');

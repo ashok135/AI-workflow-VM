@@ -78,37 +78,46 @@ def main():
 
     # web3d (viral-16-styles Three.js HTML @ 720x1280 24fps -> Lanczos 1080x1920)
     work_dir = Path(args.input).resolve()
-    # Never reuse frames from earlier code revisions.
-    frames_dir = work_dir / ('frames-' + uuid.uuid4().hex)
+    from webgl_transport import heavy, lightning, pipeline
+    from time import monotonic
+    started = monotonic()
     audio_file = work_dir / args.audio
-    rw, rh = ("1280", "720") if args.aspect == "16:9" else ("720", "1280")
+    timings = work_dir / args.timings
+    duration = float(json.loads(timings.read_text())['duration'])
     ow, oh = (1920, 1080) if args.aspect == "16:9" else (1080, 1920)
-    env_vars = {"RENDER_WIDTH": rw, "RENDER_HEIGHT": rh, "RENDER_FPS": str(args.fps)}
-    import os
-    env = {**os.environ, **env_vars}
-    run_bounded(
-        ["node", TEMPLATE_RENDER_MJS, args.html, frames_dir.name, args.timings],
-        cwd=str(work_dir),
-        env=env,
-        check=True,
-    )
-    run_bounded(
-        [
-            "ffmpeg", "-y", "-v", "error",
-            "-framerate", str(args.fps),
-            "-i", str(frames_dir / "frame_%04d.png"),
-            "-i", str(audio_file),
-            "-vf", f"scale={ow}:{oh}:flags=lanczos,format=yuv420p",
-            "-c:v", "libx264", "-preset", "medium", "-crf", "15",
-            "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
-            "-shortest", "-movflags", "+faststart",
-            str(out_mp4),
-        ],
-        check=True,
-    )
-    qc = qc_verify_mp4(out_mp4, check_visual=True, expected_size=(ow, oh))
-    publish(qc)
-    print(f"ROUTER_OK (web3d-{args.aspect}-lanczos): {final_mp4} {qc}")
+
+    def check_output():
+        qc = qc_verify_mp4(out_mp4, check_visual=True, expected_size=(ow, oh))
+        if abs(qc['duration'] - duration) > 0.5:
+            raise RuntimeError('Incomplete video timeline')
+        return qc
+
+    try:
+        backend = 'vm2'
+        if os.getenv('LIGHTNING_RENDER', 'auto') != 'off' and heavy(
+                args.aspect, duration, scene.read_text()):
+            try:
+                if lightning(work_dir, TEMPLATE_RENDER_MJS, scene, timings, audio_file,
+                             out_mp4, args.fps, ow, oh):
+                    qc = check_output()
+                    backend = 'lightning'
+            except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+                print('Lightning failed, falling back to VM2:', exc, flush=True)
+        if backend == 'vm2':
+            out_mp4.unlink(missing_ok=True)
+            command = pipeline(TEMPLATE_RENDER_MJS, args.html, args.timings,
+                               audio_file, out_mp4, args.fps, ow, oh)
+            env = dict(os.environ, RENDER_WIDTH=str(ow * 2 // 3), RENDER_HEIGHT=str(oh * 2 // 3),
+                       RENDER_FPS=str(args.fps), RENDER_REQUIRE_GPU='0')
+            print('Rendering on VM2 (streaming)', flush=True)
+            run_bounded(['bash', '-o', 'pipefail', '-c', command],
+                        cwd=str(work_dir), env=env, check=True)
+            qc = check_output()
+        qc.update(backend=backend, render_seconds=round(monotonic() - started, 2))
+        publish(qc)
+        print(f"ROUTER_OK (web3d-{backend}): {final_mp4} {qc}")
+    finally:
+        out_mp4.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":
