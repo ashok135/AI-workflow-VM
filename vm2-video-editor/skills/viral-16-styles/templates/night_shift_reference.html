@@ -1,0 +1,1830 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Night Shift Shadow — Style 1 Micro-Mystery</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body {
+      width: 720px;
+      height: 1280px;
+      overflow: hidden;
+      background: #0b1226;
+      font-family: Arial, Helvetica, sans-serif;
+    }
+    #scene {
+      display: block;
+      width: 720px;
+      height: 1280px;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="scene" width="720" height="1280"></canvas>
+
+  <script>
+    (() => {
+      const WIDTH = 720;
+      const HEIGHT = 1280;
+      const canvas = document.getElementById('scene');
+      const ctx = canvas.getContext('2d');
+
+      // --- Deterministic Utilities ---
+      const clamp01 = (v) => Math.max(0, Math.min(1, v));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const smoothstep = (e0, e1, x) => {
+        const t = clamp01((x - e0) / Math.max(1e-6, e1 - e0));
+        return t * t * (3 - 2 * t);
+      };
+      const easeOutCubic = (t) => 1 - Math.pow(1 - clamp01(t), 3);
+      const easeInOutCubic = (t) => {
+        t = clamp01(t);
+        return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      };
+      const easeOutBack = (t) => {
+        t = clamp01(t);
+        const c1 = 1.70158;
+        const c3 = c1 + 1;
+        return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+      };
+
+      function makeRng(seed) {
+        let s = seed >>> 0;
+        return () => {
+          s = (s + 0x6D2B79F5) >>> 0;
+          let t = Math.imul(s ^ (s >>> 15), 1 | s);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      // --- Precomputed Deterministic Environment Data ---
+      const rng = makeRng(20261221);
+
+      const STARS = Array.from({ length: 28 }, () => ({
+        x: rng(),
+        y: rng(),
+        r: 1.0 + rng() * 1.8,
+        phase: rng() * Math.PI * 2,
+      }));
+
+      const DUST_MOTES = Array.from({ length: 56 }, () => ({
+        x: rng() * WIDTH,
+        y: 120 + rng() * 760,
+        r: 1.2 + rng() * 2.4,
+        vx: (rng() - 0.5) * 14,
+        vy: -4 - rng() * 10,
+        phase: rng() * Math.PI * 2,
+      }));
+
+      const BOOK_COLORS = [
+        '#9E3B33', '#C88A36', '#236470', '#4A6B42',
+        '#5D3A6A', '#8D4E2A', '#304D6D', '#B65D3B',
+        '#6E7F52', '#7D3042', '#D1A954'
+      ];
+
+      function generateShelfRow(count, maxW, baseH) {
+        const books = [];
+        let cursor = 0;
+        for (let i = 0; i < count && cursor < maxW - 16; i++) {
+          const w = 14 + Math.floor(rng() * 16);
+          const h = baseH * (0.68 + rng() * 0.28);
+          const tilt = (i === count - 1 && rng() > 0.45) ? -0.16 : 0;
+          books.push({
+            x: cursor,
+            w,
+            h,
+            color: BOOK_COLORS[Math.floor(rng() * BOOK_COLORS.length)],
+            bands: rng() > 0.4 ? (rng() > 0.5 ? 2 : 1) : 0,
+            bandColor: rng() > 0.5 ? '#E6C27A' : '#E8DCC4',
+            tilt,
+          });
+          cursor += w + 2;
+        }
+        return books;
+      }
+
+      const LEFT_SHELVES = [
+        generateShelfRow(14, 230, 88),
+        generateShelfRow(14, 230, 92),
+        generateShelfRow(14, 230, 96),
+        generateShelfRow(14, 230, 90),
+      ];
+      const RIGHT_SHELVES = [
+        generateShelfRow(11, 175, 88),
+        generateShelfRow(11, 175, 92),
+        generateShelfRow(11, 175, 96),
+        generateShelfRow(11, 175, 90),
+      ];
+
+      // --- Timings & Captions State ---
+      const DEFAULT_SCRIPT = [
+        { id: 1, start: 0.0, end: 4.0, text: 'A giant horned shadow looms across the library.' },
+        { id: 2, start: 4.0, end: 8.0, text: 'Our night librarian freezes, staring down the beam.' },
+        { id: 3, start: 8.0, end: 12.0, text: 'Right on the projector lens sits one snail.' },
+        { id: 4, start: 12.0, end: 16.0, text: 'Every tiny feeler twitch stretches into huge monster horns.' },
+        { id: 5, start: 16.0, end: 20.0, text: 'She giggles, gently lifting her tiny intruder away.' },
+      ];
+
+      function buildFallbackWords(beats) {
+        const words = [];
+        for (const b of beats) {
+          const tokens = String(b.text || '').trim().split(/\s+/).filter(Boolean);
+          if (!tokens.length) continue;
+          const dur = Math.max(0.2, (b.end - b.start) - 0.16);
+          const step = dur / tokens.length;
+          tokens.forEach((w, idx) => {
+            words.push({
+              word: w,
+              start: b.start + 0.06 + idx * step,
+              end: b.start + 0.06 + (idx + 0.94) * step,
+            });
+          });
+        }
+        return words;
+      }
+
+      const HANGING_WORDS = new Set([
+        'a', 'an', 'the', 'our', 'her', 'his', 'its', 'my', 'your',
+        'one', 'into', 'on', 'in', 'at', 'to', 'of', 'for', 'down', 'across'
+      ]);
+
+      let timings = {
+        duration: 20.0,
+        beats: DEFAULT_SCRIPT,
+        words: buildFallbackWords(DEFAULT_SCRIPT),
+      };
+      let phrases = [];
+
+      function buildPhrases(data) {
+        const beats = Array.isArray(data?.beats) && data.beats.length ? data.beats : DEFAULT_SCRIPT;
+        const wordList = (Array.isArray(data?.words) && data.words.length)
+          ? data.words
+          : buildFallbackWords(beats);
+
+        ctx.save();
+        ctx.font = '750 35px Arial, Helvetica, sans-serif';
+        const maxPhraseWidth = 540;
+
+        // Group words inside their parent beat so captions never cross beat boundaries
+        const out = [];
+        for (let bi = 0; bi < beats.length; bi++) {
+          const b = beats[bi];
+          const bWords = wordList.filter((w) => {
+            const mid = (Number(w.start) + Number(w.end)) * 0.5;
+            return mid >= b.start - 0.05 && mid < b.end + 0.02;
+          });
+          if (!bWords.length && (b.text || b.narration)) {
+            const fb = buildFallbackWords([{ start: b.start, end: b.end, text: b.text || b.narration }]);
+            bWords.push(...fb);
+          }
+
+          let cur = null;
+          for (let i = 0; i < bWords.length; i++) {
+            const w = bWords[i];
+            const token = String(w.word ?? w.text ?? '').trim();
+            if (!token) continue;
+            const wStart = Number(w.start);
+            const wEnd = Math.min(Number(w.end), b.end);
+
+            if (!cur) {
+              cur = { start: wStart, end: wEnd, words: [token], beatEnd: b.end };
+              continue;
+            }
+
+            const lastToken = cur.words[cur.words.length - 1];
+            const lastClean = lastToken.toLowerCase().replace(/[^a-z]/g, '');
+            const candidate = cur.words.join(' ') + ' ' + token;
+            const candidateW = ctx.measureText(candidate).width;
+            const gap = wStart - cur.end;
+            const endsSentence = /[.!?,;:]$/.test(lastToken);
+            const remainingAfterCurrent = bWords.length - i;
+
+            // Prevent stranding articles/prepositions or leaving a 1-word orphan at beat end
+            const mustKeepWithNext = HANGING_WORDS.has(lastClean) && cur.words.length <= 4;
+            const wouldOrphanLastWord = remainingAfterCurrent === 1 && candidateW <= maxPhraseWidth && !endsSentence;
+            const nextWouldBeSingle = remainingAfterCurrent === 2 && !endsSentence && cur.words.length >= 2;
+            const shouldBreak =
+              endsSentence ||
+              gap > 0.24 ||
+              (!mustKeepWithNext && !wouldOrphanLastWord && (
+                cur.words.length >= 4 ||
+                (nextWouldBeSingle && cur.words.length === 3) ||
+                (cur.words.length >= 3 && candidateW > maxPhraseWidth)
+              ));
+
+            if (shouldBreak) {
+              out.push({
+                start: cur.start,
+                end: Math.min(cur.end, b.end),
+                text: cur.words.join(' '),
+              });
+              cur = { start: wStart, end: wEnd, words: [token], beatEnd: b.end };
+            } else {
+              cur.words.push(token);
+              cur.end = Math.max(cur.end, wEnd);
+            }
+          }
+          if (cur) {
+            out.push({
+              start: cur.start,
+              end: Math.min(cur.end, b.end),
+              text: cur.words.join(' '),
+            });
+          }
+        }
+        ctx.restore();
+        return out;
+      }
+
+      window.setTimings = (data) => {
+        if (!data || !Array.isArray(data.beats) || !data.beats.length) {
+          throw new Error('Missing storyboard beats');
+        }
+        timings = data;
+        phrases = buildPhrases(data);
+      };
+
+      // Initialize default phrases immediately so standalone renderAtTime works
+      phrases = buildPhrases(timings);
+
+      // --- Shared Visual Helpers ---
+      function roundRectPath(c, x, y, w, h, r) {
+        const rr = Math.min(r, w * 0.5, h * 0.5);
+        c.beginPath();
+        c.moveTo(x + rr, y);
+        c.arcTo(x + w, y, x + w, y + h, rr);
+        c.arcTo(x + w, y + h, x, y + h, rr);
+        c.arcTo(x, y + h, x, y, rr);
+        c.arcTo(x, y, x + w, y, rr);
+        c.closePath();
+      }
+
+      function drawBookshelf(x, y, w, h, shelves) {
+        // Outer cabinet frame
+        const woodGrad = ctx.createLinearGradient(x, y, x + w, y);
+        woodGrad.addColorStop(0, '#4A2B1E');
+        woodGrad.addColorStop(0.5, '#3B2117');
+        woodGrad.addColorStop(1, '#2D1810');
+        ctx.fillStyle = woodGrad;
+        roundRectPath(ctx, x, y, w, h, 8);
+        ctx.fill();
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = '#180D09';
+        ctx.stroke();
+
+        // Top cornice trim
+        ctx.fillStyle = '#5D3728';
+        roundRectPath(ctx, x - 8, y - 14, w + 16, 18, 5);
+        ctx.fill();
+        ctx.stroke();
+
+        // Interior shelf bays
+        const bayCount = shelves.length;
+        const innerPad = 14;
+        const bayW = w - innerPad * 2;
+        const bayH = (h - innerPad * (bayCount + 1)) / bayCount;
+
+        for (let i = 0; i < bayCount; i++) {
+          const bx = x + innerPad;
+          const by = y + innerPad + i * (bayH + innerPad);
+          ctx.fillStyle = '#1B1110';
+          ctx.fillRect(bx, by, bayW, bayH);
+
+          // Books inside bay
+          const books = shelves[i];
+          for (const bk of books) {
+            if (bk.x + bk.w > bayW) break;
+            ctx.save();
+            const bookBottom = by + bayH - 2;
+            ctx.translate(bx + bk.x, bookBottom);
+            if (bk.tilt) ctx.rotate(bk.tilt);
+            ctx.fillStyle = bk.color;
+            roundRectPath(ctx, 0, -bk.h, bk.w, bk.h, 2);
+            ctx.fill();
+            ctx.lineWidth = 1.6;
+            ctx.strokeStyle = '#120D0D';
+            ctx.stroke();
+
+            // Spine highlight + foil bands
+            ctx.fillStyle = 'rgba(255,255,255,0.12)';
+            ctx.fillRect(2, -bk.h + 3, 3, bk.h - 6);
+            if (bk.bands >= 1) {
+              ctx.fillStyle = bk.bandColor;
+              ctx.fillRect(2, -bk.h + 10, bk.w - 4, 3);
+            }
+            if (bk.bands >= 2) {
+              ctx.fillStyle = bk.bandColor;
+              ctx.fillRect(2, -14, bk.w - 4, 3);
+            }
+            ctx.restore();
+          }
+
+          // Shelf plank edge + subtle brass plaque
+          ctx.fillStyle = '#6B402E';
+          ctx.fillRect(bx - 4, by + bayH, bayW + 8, 12);
+          ctx.strokeStyle = '#1E110B';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(bx - 4, by + bayH, bayW + 8, 12);
+
+          ctx.fillStyle = '#C99B49';
+          ctx.fillRect(bx + bayW * 0.5 - 14, by + bayH + 3, 28, 6);
+        }
+      }
+
+      // --- Shared Snail & Matching Giant Shadow Geometry ---
+      function drawSnailBody(c, opts) {
+        const {
+          x, y, scale = 1,
+          crawlPhase = 0,
+          feelerWaveL = 0,
+          feelerWaveR = 0,
+          happy = false,
+          alpha = 1,
+          silhouetteOnly = false,
+          fillStyle = '#101222',
+        } = opts;
+
+        c.save();
+        c.translate(x, y);
+        c.scale(scale, scale);
+        c.globalAlpha *= alpha;
+
+        const stretch = 1 + 0.06 * Math.sin(crawlPhase);
+
+        // Tall expressive eye-stalk feelers (the "monster horns"!)
+        const fLTipX = 24 + feelerWaveL * 11;
+        const fLTipY = -44 - Math.abs(feelerWaveL) * 4;
+        const fRTipX = 35 + feelerWaveR * 12;
+        const fRTipY = -48 + feelerWaveR * 3;
+
+        if (silhouetteOnly) {
+          c.fillStyle = fillStyle;
+          c.strokeStyle = fillStyle;
+          c.lineCap = 'round';
+          c.lineJoin = 'round';
+
+          // Giant feeler horns
+          c.lineWidth = 6.2;
+          c.beginPath();
+          c.moveTo(18, -10);
+          c.quadraticCurveTo(21, -28, fLTipX, fLTipY);
+          c.stroke();
+
+          c.beginPath();
+          c.moveTo(25, -9);
+          c.quadraticCurveTo(31, -29, fRTipX, fRTipY);
+          c.stroke();
+
+          // Bulbous horn tips (from snail eye knobs!)
+          c.beginPath();
+          c.arc(fLTipX, fLTipY, 4.4, 0, Math.PI * 2);
+          c.arc(fRTipX, fRTipY, 4.6, 0, Math.PI * 2);
+          c.fill();
+
+          // Hunched monster body + shell dome
+          c.beginPath();
+          c.moveTo(-36 * stretch, 8);
+          c.quadraticCurveTo(-30 * stretch, -12, -16, -20);
+          c.bezierCurveTo(-10, -40, 14, -38, 16, -18);
+          c.quadraticCurveTo(28, -16, 33 * stretch, -4);
+          c.quadraticCurveTo(36 * stretch, 6, 28 * stretch, 8);
+          c.closePath();
+          c.fill();
+        } else {
+          // Detailed cute snail illustration
+          // Soft contact shadow underneath foot
+          c.fillStyle = 'rgba(20, 14, 10, 0.28)';
+          c.beginPath();
+          c.ellipse(0, 9, 34 * stretch, 5, 0, 0, Math.PI * 2);
+          c.fill();
+
+          // Cream glistening foot/body
+          const bodyGrad = c.createLinearGradient(-32, -14, 32, 8);
+          bodyGrad.addColorStop(0, '#E8D5B5');
+          bodyGrad.addColorStop(0.6, '#FFF2D6');
+          bodyGrad.addColorStop(1, '#F2D6A7');
+          c.fillStyle = bodyGrad;
+          c.strokeStyle = '#1E1612';
+          c.lineWidth = 3.2;
+          c.lineJoin = 'round';
+          c.beginPath();
+          c.moveTo(-35 * stretch, 7);
+          c.quadraticCurveTo(-22, -4, -10, -6);
+          c.quadraticCurveTo(10, -14, 24, -12);
+          c.quadraticCurveTo(34 * stretch, -9, 33 * stretch, 3);
+          c.quadraticCurveTo(15, 8, -35 * stretch, 7);
+          c.closePath();
+          c.fill();
+          c.stroke();
+
+          // Eye-stalk feelers
+          const drawStalk = (sx, sy, tx, ty) => {
+            c.beginPath();
+            c.moveTo(sx, sy);
+            c.quadraticCurveTo((sx + tx) * 0.52, sy - 16, tx, ty);
+            c.strokeStyle = '#1E1612';
+            c.lineWidth = 5.5;
+            c.lineCap = 'round';
+            c.stroke();
+
+            c.beginPath();
+            c.moveTo(sx, sy);
+            c.quadraticCurveTo((sx + tx) * 0.52, sy - 16, tx, ty);
+            c.strokeStyle = '#F7E3BE';
+            c.lineWidth = 3.0;
+            c.stroke();
+
+            // Eye knob at tip
+            c.beginPath();
+            c.arc(tx, ty, 3.8, 0, Math.PI * 2);
+            c.fillStyle = '#FFF7E4';
+            c.fill();
+            c.lineWidth = 2.0;
+            c.strokeStyle = '#1E1612';
+            c.stroke();
+
+            c.beginPath();
+            c.arc(tx + 0.8, ty - 0.5, 1.5, 0, Math.PI * 2);
+            c.fillStyle = '#111827';
+            c.fill();
+          };
+          drawStalk(19, -9, fLTipX, fLTipY);
+          drawStalk(25, -8, fRTipX, fRTipY);
+
+          // Tiny cute smile on snail
+          c.beginPath();
+          c.strokeStyle = '#5C3A28';
+          c.lineWidth = 1.8;
+          if (happy) {
+            c.arc(28, -2, 3.2, 0.1, Math.PI - 0.1);
+          } else {
+            c.moveTo(26, -1);
+            c.quadraticCurveTo(29, 1, 31, -1);
+          }
+          c.stroke();
+
+          // Warm striped spiral shell
+          const shellGrad = c.createRadialGradient(-8, -24, 4, -2, -16, 24);
+          shellGrad.addColorStop(0, '#F5D487');
+          shellGrad.addColorStop(0.6, '#C98944');
+          shellGrad.addColorStop(1, '#7B4620');
+          c.fillStyle = shellGrad;
+          c.beginPath();
+          c.ellipse(-2, -17, 20, 19, -0.15, 0, Math.PI * 2);
+          c.fill();
+          c.lineWidth = 3.2;
+          c.strokeStyle = '#1E1612';
+          c.stroke();
+
+          // Spiral coil line
+          c.beginPath();
+          c.strokeStyle = '#5A2F13';
+          c.lineWidth = 2.4;
+          for (let a = 0; a < Math.PI * 3.1; a += 0.25) {
+            const rad = 1.8 + a * 1.55;
+            const px = -2 + Math.cos(a + 0.4) * rad;
+            const py = -17 + Math.sin(a + 0.4) * rad * 0.92;
+            if (a === 0) c.moveTo(px, py);
+            else c.lineTo(px, py);
+          }
+          c.stroke();
+
+          // Glossy highlight on shell
+          c.beginPath();
+          c.ellipse(-9, -26, 6, 3, -0.5, 0, Math.PI * 2);
+          c.fillStyle = 'rgba(255, 251, 235, 0.55)';
+          c.fill();
+        }
+        c.restore();
+      }
+
+      // --- Night Librarian Character Rig (adapted from Rick's Clips template) ---
+      function drawArm(x1, y1, x2, y2, x3, y3, sleeveColor = '#158783') {
+        // Sleeve upper/forearm
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.lineTo(x3, y3);
+        ctx.strokeStyle = '#0F172A';
+        ctx.lineWidth = 21;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.lineTo(x3, y3);
+        ctx.strokeStyle = sleeveColor;
+        ctx.lineWidth = 12;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+
+        // Cream/white hand
+        ctx.beginPath();
+        ctx.arc(x3, y3, 12, 0, Math.PI * 2);
+        ctx.fillStyle = '#FFF3DF';
+        ctx.fill();
+        ctx.lineWidth = 4.5;
+        ctx.strokeStyle = '#0F172A';
+        ctx.stroke();
+      }
+
+      function drawLeg(x1, y1, x2, y2, x3, y3, footDir = 1) {
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.lineTo(x3, y3);
+        ctx.strokeStyle = '#0F172A';
+        ctx.lineWidth = 16;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.lineTo(x3, y3);
+        ctx.strokeStyle = '#1E3A4C';
+        ctx.lineWidth = 8;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.ellipse(x3 + footDir * 10, y3 + 4, 18, 9, 0, 0, Math.PI * 2);
+        ctx.fillStyle = '#1F2937';
+        ctx.fill();
+        ctx.lineWidth = 4.5;
+        ctx.strokeStyle = '#0F172A';
+        ctx.stroke();
+      }
+
+      function drawHandBook(x, y, angle, color = '#2B4C7E') {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(angle);
+        ctx.fillStyle = color;
+        roundRectPath(ctx, -26, -34, 52, 68, 5);
+        ctx.fill();
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = '#0F172A';
+        ctx.stroke();
+        // Pages edge
+        ctx.fillStyle = '#F5E8CE';
+        ctx.fillRect(16, -28, 7, 56);
+        // Gold emblem on cover
+        ctx.fillStyle = '#EAB308';
+        ctx.fillRect(-14, -14, 22, 16);
+        ctx.restore();
+      }
+
+      function drawLibrarian(opts) {
+        const {
+          x, y, scale = 1, facing = 1,
+          walkCycle = 0, walking = false,
+          pose = 'idle', // 'carry', 'shock', 'shield', 'watch', 'giggleLift'
+          headTilt = 0, lean = 0, tremble = 0,
+          lookX = 0, lookY = 0,
+          mouthOpen = 0,
+          expression = 'neutral', // 'neutral', 'shock', 'fear', 'amazed', 'giggle'
+          t = 0,
+          cardSnail = null, // { feelerWaveL, feelerWaveR, crawlPhase, liftU }
+        } = opts;
+
+        ctx.save();
+        ctx.translate(x + tremble, y);
+
+        // Grounded soft contact shadow directly under character
+        const bounce = walking ? Math.abs(Math.sin(walkCycle)) * 9 : Math.sin(t * 2.5) * 1.5;
+        const crouch = pose === 'shield' ? 16 : (pose === 'watch' ? 10 : 0);
+
+        ctx.fillStyle = 'rgba(7, 10, 22, 0.48)';
+        ctx.beginPath();
+        ctx.ellipse(0, 4, 48 * scale, 13 * scale, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.scale(scale * facing, scale);
+
+        const hipY = -75 - bounce + crouch * 0.45;
+        const shoulderY = hipY - 102 + crouch * 0.55;
+
+        // Legs
+        if (walking) {
+          const s = Math.sin(walkCycle);
+          drawLeg(-12, hipY, -14 + s * 28, hipY + 42, -16 + s * 46, -Math.max(0, s) * 18, 1);
+          drawLeg(12, hipY, 14 - s * 28, hipY + 42, 16 - s * 46, -Math.max(0, -s) * 18, 1);
+        } else if (pose === 'shield') {
+          drawLeg(-16, hipY, -28, hipY + 42, -24, 0, -1);
+          drawLeg(16, hipY, 26, hipY + 42, 24, 0, 1);
+        } else {
+          drawLeg(-13, hipY, -17, hipY + 40, -18, 0, -1);
+          drawLeg(13, hipY, 17, hipY + 40, 18, 0, 1);
+        }
+
+        // Upper body group (subtle lean)
+        ctx.save();
+        ctx.translate(0, hipY);
+        ctx.rotate(lean);
+        ctx.translate(0, -hipY);
+
+        // Teal librarian coat / outfit (#158783 with darker collar & brass buttons)
+        ctx.beginPath();
+        roundRectPath(ctx, -30, shoulderY - 8, 60, 112 - crouch * 0.35, 26);
+        const coatGrad = ctx.createLinearGradient(-30, shoulderY, 30, hipY);
+        coatGrad.addColorStop(0, '#1B9C97');
+        coatGrad.addColorStop(0.6, '#158783');
+        coatGrad.addColorStop(1, '#0E6663');
+        ctx.fillStyle = coatGrad;
+        ctx.fill();
+        ctx.lineWidth = 6.5;
+        ctx.strokeStyle = '#0F172A';
+        ctx.stroke();
+
+        // Coat lapel & cozy collar trim
+        ctx.beginPath();
+        ctx.moveTo(-18, shoulderY - 6);
+        ctx.lineTo(0, shoulderY + 26);
+        ctx.lineTo(18, shoulderY - 6);
+        ctx.fillStyle = '#0D5C59';
+        ctx.fill();
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = '#0F172A';
+        ctx.stroke();
+
+        // Small cream scarf/cravat at collar
+        ctx.beginPath();
+        ctx.moveTo(-10, shoulderY - 4);
+        ctx.lineTo(0, shoulderY + 14);
+        ctx.lineTo(10, shoulderY - 4);
+        ctx.closePath();
+        ctx.fillStyle = '#F7E7CE';
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        // Brass buttons
+        for (let bi = 0; bi < 2; bi++) {
+          ctx.beginPath();
+          ctx.arc(0, shoulderY + 42 + bi * 22, 4.2, 0, Math.PI * 2);
+          ctx.fillStyle = '#EAB308';
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = '#0F172A';
+          ctx.stroke();
+        }
+
+        // Arms & Physical Props
+        if (pose === 'carry') {
+          drawArm(-24, shoulderY + 10, -44, shoulderY + 48, -14, shoulderY + 42);
+          drawArm(24, shoulderY + 10, 48, shoulderY + 46, 20, shoulderY + 40);
+          drawHandBook(4, shoulderY + 34, -0.1, '#9E3B33');
+          drawHandBook(8, shoulderY + 22, 0.08, '#236470');
+        } else if (pose === 'shock') {
+          drawArm(-24, shoulderY + 10, -56, shoulderY + 18, -46, shoulderY - 14);
+          drawArm(24, shoulderY + 10, 56, shoulderY + 18, 46, shoulderY - 14);
+        } else if (pose === 'shield') {
+          drawArm(-24, shoulderY + 10, -44, shoulderY + 38, -22, shoulderY + 24);
+          drawArm(24, shoulderY + 10, 42, shoulderY + 36, 18, shoulderY + 20);
+          drawHandBook(0, shoulderY + 20, -0.06, '#264673');
+        } else if (pose === 'watch') {
+          drawArm(-24, shoulderY + 10, -46, shoulderY + 52, -32, shoulderY + 86);
+          drawArm(24, shoulderY + 10, 52, shoulderY + 38, 68, shoulderY + 62);
+        } else if (pose === 'giggleLift') {
+          // Left hand resting near chest in relief/giggle
+          drawArm(-24, shoulderY + 10, -46, shoulderY + 46, -16, shoulderY + 36);
+          // Right hand gently holding out the cream bookmark card with the snail!
+          const liftY = shoulderY + 16 - (cardSnail ? cardSnail.liftU * 38 : 20);
+          const handX = 68;
+          drawArm(24, shoulderY + 10, 46, shoulderY + 36, handX, liftY);
+
+          // Cream-and-gold bookmark card
+          ctx.save();
+          ctx.translate(handX + 18, liftY - 4);
+          ctx.rotate(-0.08);
+          ctx.fillStyle = '#FDF2D6';
+          roundRectPath(ctx, -28, -8, 64, 16, 4);
+          ctx.fill();
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = '#1E1612';
+          ctx.stroke();
+          ctx.fillStyle = '#D4A359';
+          ctx.fillRect(-20, -3, 46, 3);
+
+          if (cardSnail) {
+            // Undo facing flip if needed so snail faces character cleanly
+            ctx.save();
+            ctx.translate(4, -12);
+            ctx.scale(-0.62, 0.62);
+            drawSnailBody(ctx, {
+              x: 0,
+              y: 0,
+              scale: 1,
+              crawlPhase: cardSnail.crawlPhase,
+              feelerWaveL: cardSnail.feelerWaveL,
+              feelerWaveR: cardSnail.feelerWaveR,
+              happy: true,
+            });
+            ctx.restore();
+          }
+          ctx.restore();
+        } else {
+          drawArm(-24, shoulderY + 10, -44, shoulderY + 52, -38, shoulderY + 90);
+          drawArm(24, shoulderY + 10, 44, shoulderY + 52, 38, shoulderY + 90);
+        }
+
+        // Cream Round/Bean Head (exact Rick's Clips palette & soft radial lighting)
+        ctx.save();
+        ctx.translate(0, shoulderY - 68);
+        ctx.rotate(headTilt + 0.02 * Math.sin(t * 3.0));
+
+        // Cozy teal beret / librarian bun silhouette on top-back of head
+        ctx.beginPath();
+        ctx.ellipse(-26, -50, 26, 20, -0.35, 0, Math.PI * 2);
+        ctx.fillStyle = '#0F5E5B';
+        ctx.fill();
+        ctx.lineWidth = 6;
+        ctx.strokeStyle = '#0F172A';
+        ctx.stroke();
+
+        // Main cream head
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 64, 57, 0, 0, Math.PI * 2);
+        const faceLight = ctx.createRadialGradient(-22, -26, 10, 0, 0, 68);
+        faceLight.addColorStop(0, '#FFFDF3');
+        faceLight.addColorStop(0.72, '#FFF1DC');
+        faceLight.addColorStop(1, '#DCAD92');
+        ctx.fillStyle = faceLight;
+        ctx.fill();
+        ctx.lineWidth = 7;
+        ctx.strokeStyle = '#0F172A';
+        ctx.stroke();
+
+        // Soft warm cheek blush
+        ctx.fillStyle = expression === 'giggle' ? 'rgba(244, 114, 114, 0.42)' : 'rgba(244, 140, 128, 0.24)';
+        ctx.beginPath();
+        ctx.ellipse(-34, 14, 11, 6, 0, 0, Math.PI * 2);
+        ctx.ellipse(34, 14, 11, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Expressive Eyes
+        const ex = lookX * 10;
+        const ey = lookY * 7;
+        const isBlink = expression !== 'shock' && expression !== 'fear' &&
+          ((t + 0.28 * Math.sin(t)) % 3.4 < 0.11) && t > 0.2;
+
+        [-22 + ex, 22 + ex].forEach((eyeX) => {
+          if (expression === 'giggle') {
+            // Happy crescent eyes
+            ctx.beginPath();
+            ctx.arc(eyeX, -2 + ey, 10, Math.PI + 0.25, -0.25, false);
+            ctx.strokeStyle = '#0F172A';
+            ctx.lineWidth = 5.5;
+            ctx.lineCap = 'round';
+            ctx.stroke();
+          } else if (isBlink) {
+            ctx.beginPath();
+            ctx.moveTo(eyeX - 9, -4 + ey);
+            ctx.lineTo(eyeX + 9, -4 + ey);
+            ctx.strokeStyle = '#0F172A';
+            ctx.lineWidth = 5;
+            ctx.lineCap = 'round';
+            ctx.stroke();
+          } else {
+            const ry = (expression === 'shock' || expression === 'fear') ? 13 : (expression === 'amazed' ? 12 : 10);
+            const rx = (expression === 'fear') ? 9.5 : 9;
+            ctx.beginPath();
+            ctx.ellipse(eyeX, -5 + ey, rx, ry, 0, 0, Math.PI * 2);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+
+            // Tiny pupil shrink in fear for expressive punch
+            ctx.beginPath();
+            ctx.arc(eyeX - 2.5, -9 + ey, expression === 'fear' ? 2.6 : 3.2, 0, Math.PI * 2);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fill();
+          }
+
+          // Expressive Brows
+          ctx.beginPath();
+          ctx.lineWidth = 5.2;
+          ctx.lineCap = 'round';
+          ctx.strokeStyle = '#0F172A';
+          if (expression === 'shock' || expression === 'amazed') {
+            ctx.moveTo(eyeX - 11, -26 + ey);
+            ctx.quadraticCurveTo(eyeX, -32 + ey, eyeX + 11, -26 + ey);
+          } else if (expression === 'fear') {
+            const slope = eyeX < 0 ? 5 : -5;
+            ctx.moveTo(eyeX - 11, -22 + ey + slope);
+            ctx.lineTo(eyeX + 11, -22 + ey - slope);
+          } else if (expression === 'giggle') {
+            ctx.moveTo(eyeX - 11, -24 + ey);
+            ctx.quadraticCurveTo(eyeX, -29 + ey, eyeX + 11, -24 + ey);
+          } else {
+            ctx.moveTo(eyeX - 10, -22 + ey);
+            ctx.lineTo(eyeX + 10, -22 + ey);
+          }
+          ctx.stroke();
+        });
+
+        // Mouth (synced cleanly to expression and speaking)
+        ctx.beginPath();
+        ctx.lineWidth = 5.2;
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = '#0F172A';
+        if (expression === 'shock' || expression === 'fear') {
+          const oh = 9 + mouthOpen * 6;
+          ctx.ellipse(ex * 0.5, 24 + ey * 0.4, 9, oh, 0, 0, Math.PI * 2);
+          ctx.fillStyle = '#B93838';
+          ctx.fill();
+          ctx.stroke();
+        } else if (expression === 'giggle') {
+          ctx.beginPath();
+          ctx.arc(ex * 0.5, 18 + ey * 0.3, 14, 0.12, Math.PI - 0.12);
+          ctx.closePath();
+          ctx.fillStyle = '#E05252';
+          ctx.fill();
+          ctx.stroke();
+        } else if (mouthOpen > 0.25) {
+          ctx.ellipse(ex * 0.5, 23 + ey * 0.4, 10, 5 + mouthOpen * 7, 0, 0, Math.PI * 2);
+          ctx.fillStyle = '#B93838';
+          ctx.fill();
+          ctx.stroke();
+        } else {
+          ctx.moveTo(-11 + ex * 0.5, 23 + ey * 0.4);
+          ctx.quadraticCurveTo(ex * 0.5, 29 + ey * 0.4, 11 + ex * 0.5, 23 + ey * 0.4);
+          ctx.stroke();
+        }
+
+        ctx.restore(); // head
+        ctx.restore(); // upper body
+        ctx.restore(); // character root
+      }
+
+      // --- Dropped Books Prop (Beat 1-2) ---
+      function drawFloorBooks(x, y, dropProgress) {
+        if (dropProgress <= 0) return;
+        const t = easeOutCubic(dropProgress);
+        const dropY = lerp(-120, 0, t);
+        const bounce = dropProgress > 0.72 ? Math.abs(Math.sin((dropProgress - 0.72) * 18)) * 10 * (1 - dropProgress) : 0;
+
+        ctx.save();
+        ctx.translate(x, y);
+        // Contact shadow
+        ctx.fillStyle = `rgba(8, 10, 22, ${0.42 * t})`;
+        ctx.beginPath();
+        ctx.ellipse(0, 8, 42, 10, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        drawHandBook(-8, dropY - bounce - 6, -0.35 * t, '#9E3B33');
+        drawHandBook(14, dropY - bounce * 0.6 + 2, 0.25 * t, '#236470');
+        ctx.restore();
+      }
+
+      // --- Brass Projector Lamp & Volumetric Light Cone ---
+      function drawProjectorLamp(lx, ly, angle, scale = 1, glowPulse = 1) {
+        ctx.save();
+        ctx.translate(lx, ly);
+        ctx.scale(scale, scale);
+
+        // Contact shadow on desk
+        ctx.fillStyle = 'rgba(10, 8, 6, 0.45)';
+        ctx.beginPath();
+        ctx.ellipse(0, 32, 46, 10, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Heavy cast-iron / brass base & upright yoke
+        ctx.fillStyle = '#332824';
+        roundRectPath(ctx, -34, 18, 68, 14, 5);
+        ctx.fill();
+        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = '#120E0C';
+        ctx.stroke();
+
+        ctx.fillStyle = '#8C6239';
+        ctx.fillRect(-10, -2, 20, 22);
+        ctx.strokeRect(-10, -2, 20, 22);
+
+        // Tilted brass projector housing + lens barrel
+        ctx.rotate(angle);
+
+        // Brass body
+        const brassGrad = ctx.createLinearGradient(-34, -28, -34, 20);
+        brassGrad.addColorStop(0, '#E3B963');
+        brassGrad.addColorStop(0.45, '#B88435');
+        brassGrad.addColorStop(1, '#6E491B');
+        ctx.fillStyle = brassGrad;
+        roundRectPath(ctx, -38, -26, 58, 44, 10);
+        ctx.fill();
+        ctx.stroke();
+
+        // Cooling vent slots
+        ctx.fillStyle = '#2B1B10';
+        for (let vi = 0; vi < 3; vi++) {
+          roundRectPath(ctx, -26 + vi * 11, -16, 6, 22, 3);
+          ctx.fill();
+        }
+
+        // Top brass chimney cap
+        ctx.fillStyle = '#A0702A';
+        roundRectPath(ctx, -20, -36, 24, 11, 4);
+        ctx.fill();
+        ctx.stroke();
+
+        // Front lens barrel
+        ctx.fillStyle = '#9E6E2B';
+        roundRectPath(ctx, 18, -20, 26, 32, 4);
+        ctx.fill();
+        ctx.stroke();
+
+        // Glowing glass lens face
+        const lensX = 44;
+        const lensY = -4;
+        const lensGlow = ctx.createRadialGradient(lensX, lensY, 2, lensX, lensY, 26);
+        lensGlow.addColorStop(0, `rgba(255, 250, 210, ${0.98 * glowPulse})`);
+        lensGlow.addColorStop(0.55, `rgba(251, 191, 36, ${0.85 * glowPulse})`);
+        lensGlow.addColorStop(1, 'rgba(245, 158, 11, 0)');
+        ctx.fillStyle = lensGlow;
+        ctx.beginPath();
+        ctx.arc(lensX, lensY, 26, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.ellipse(lensX, lensY, 7, 15, 0, 0, Math.PI * 2);
+        ctx.fillStyle = '#FFF9D6';
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#1E1612';
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      // --- Background & Parallax Library Renderer ---
+      function drawLibraryRoom(camX, camY, zoom, lightConfig) {
+        const {
+          discX, discY, discR,
+          lampLensX, lampLensY,
+          shadowCrawl, feelerL, feelerR, shadowLift,
+          showRayGuides,
+          t,
+        } = lightConfig;
+
+        // 1. Deep moonlit room backdrop (Parallax 0.2x)
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, HEIGHT);
+        skyGrad.addColorStop(0, '#091024');
+        skyGrad.addColorStop(0.55, '#13203D');
+        skyGrad.addColorStop(1, '#1A1B2E');
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+        // Distant moonlit arched window (Parallax 0.3x)
+        ctx.save();
+        ctx.translate(-camX * 0.28, -camY * 0.25);
+        const winX = 88;
+        const winY = 92;
+        const winW = 164;
+        const winH = 290;
+
+        // Starry night sky inside window
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(winX, winY + winH);
+        ctx.lineTo(winX, winY + winW * 0.5);
+        ctx.arc(winX + winW * 0.5, winY + winW * 0.5, winW * 0.5, Math.PI, 0, false);
+        ctx.lineTo(winX + winW, winY + winH);
+        ctx.closePath();
+        const nightPane = ctx.createLinearGradient(winX, winY, winX, winY + winH);
+        nightPane.addColorStop(0, '#0B1736');
+        nightPane.addColorStop(1, '#22427C');
+        ctx.fillStyle = nightPane;
+        ctx.fill();
+        ctx.clip();
+
+        // Crescent moon
+        ctx.fillStyle = '#FEF3C7';
+        ctx.beginPath();
+        ctx.arc(winX + 114, winY + 72, 24, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#12244D';
+        ctx.beginPath();
+        ctx.arc(winX + 123, winY + 66, 21, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Deterministic stars
+        for (const st of STARS) {
+          const twinkle = 0.45 + 0.55 * Math.sin(t * 1.8 + st.phase);
+          ctx.fillStyle = `rgba(224, 242, 254, ${twinkle.toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(winX + st.x * winW, winY + st.y * (winH * 0.75), st.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // Window mullions & arched frame
+        ctx.strokeStyle = '#2B2233';
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        ctx.moveTo(winX, winY + winH);
+        ctx.lineTo(winX, winY + winW * 0.5);
+        ctx.arc(winX + winW * 0.5, winY + winW * 0.5, winW * 0.5, Math.PI, 0, false);
+        ctx.lineTo(winX + winW, winY + winH);
+        ctx.closePath();
+        ctx.stroke();
+
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(winX + winW * 0.5, winY);
+        ctx.lineTo(winX + winW * 0.5, winY + winH);
+        ctx.moveTo(winX, winY + 135);
+        ctx.lineTo(winX + winW, winY + 135);
+        ctx.moveTo(winX, winY + 215);
+        ctx.lineTo(winX + winW, winY + 215);
+        ctx.stroke();
+
+        // Soft cool moonbeam shaft entering library
+        const moonShaft = ctx.createLinearGradient(winX + 40, winY + 80, winX + 360, winY + 660);
+        moonShaft.addColorStop(0, 'rgba(147, 197, 253, 0.16)');
+        moonShaft.addColorStop(1, 'rgba(147, 197, 253, 0)');
+        ctx.fillStyle = moonShaft;
+        ctx.beginPath();
+        ctx.moveTo(winX + 10, winY + 80);
+        ctx.lineTo(winX + winW - 10, winY + 80);
+        ctx.lineTo(winX + 450, 820);
+        ctx.lineTo(winX + 110, 820);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        // 2. Wall & Bookshelves Layer (Parallax 0.55x + Zoom)
+        ctx.save();
+        ctx.translate(WIDTH * 0.5, HEIGHT * 0.45);
+        ctx.scale(zoom, zoom);
+        ctx.translate(-WIDTH * 0.5 - camX * 0.55, -HEIGHT * 0.45 - camY * 0.55);
+
+        // Cream/indigo plaster projection wall panel
+        const wallX = 250;
+        const wallY = 120;
+        const wallW = 390;
+        const wallH = 660;
+        const wallGrad = ctx.createLinearGradient(wallX, wallY, wallX, wallY + wallH);
+        wallGrad.addColorStop(0, '#273554');
+        wallGrad.addColorStop(0.55, '#334263');
+        wallGrad.addColorStop(1, '#232B42');
+        ctx.fillStyle = wallGrad;
+        ctx.fillRect(wallX, wallY, wallW, wallH);
+
+        // Wainscoting wood paneling at lower wall
+        ctx.fillStyle = '#331F18';
+        ctx.fillRect(-100, 625, WIDTH + 250, 170);
+        ctx.fillStyle = '#4A2C21';
+        ctx.fillRect(-100, 620, WIDTH + 250, 12);
+
+        // Left & Right cozy bookshelves framing the wall
+        drawBookshelf(-10, 145, 255, 535, LEFT_SHELVES);
+        drawBookshelf(585, 145, 200, 535, RIGHT_SHELVES);
+
+        // Rolling wooden library ladder leaning against left bookshelf
+        ctx.save();
+        ctx.strokeStyle = '#6A402D';
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.moveTo(192, 165);
+        ctx.lineTo(228, 765);
+        ctx.moveTo(224, 165);
+        ctx.lineTo(260, 765);
+        ctx.stroke();
+        ctx.lineWidth = 5;
+        for (let ri = 0; ri < 9; ri++) {
+          const ry = 215 + ri * 60;
+          const rx = 195 + ri * 3.6;
+          ctx.beginPath();
+          ctx.moveTo(rx, ry);
+          ctx.lineTo(rx + 32, ry);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // --- Projected Warm Light Disc & Giant Horned Monster Shadow on Wall ---
+        // Warm illuminated disc on the wall
+        const discGrad = ctx.createRadialGradient(discX, discY, discR * 0.15, discX, discY, discR);
+        discGrad.addColorStop(0, 'rgba(255, 246, 198, 0.96)');
+        discGrad.addColorStop(0.62, 'rgba(249, 204, 102, 0.88)');
+        discGrad.addColorStop(0.92, 'rgba(217, 138, 43, 0.55)');
+        discGrad.addColorStop(1, 'rgba(217, 138, 43, 0)');
+        ctx.fillStyle = discGrad;
+        ctx.beginPath();
+        ctx.arc(discX, discY, discR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Giant Horned Monster Shadow inside/across the wall & light disc!
+        // Driven directly by the snail's crawl, feeler waves, and lift state!
+        const shadowAlpha = clamp01(1 - shadowLift * 1.15);
+        if (shadowAlpha > 0.02) {
+          ctx.save();
+          // Clip slightly softly around the warm wall projection + upper wall spill
+          const sx = discX + shadowCrawl * 92;
+          const sy = discY + 42 - shadowLift * 195;
+          const sScale = (discR / 44) * 0.92 * (1 - shadowLift * 0.28);
+
+          // Soft penumbra shadow layer
+          drawSnailBody(ctx, {
+            x: sx + 4,
+            y: sy + 6,
+            scale: sScale * 1.04,
+            crawlPhase: t * 3.5,
+            feelerWaveL: feelerL,
+            feelerWaveR: feelerR,
+            silhouetteOnly: true,
+            fillStyle: 'rgba(18, 22, 46, 0.34)',
+            alpha: shadowAlpha,
+          });
+          // Crisp dark umbra core
+          drawSnailBody(ctx, {
+            x: sx,
+            y: sy,
+            scale: sScale,
+            crawlPhase: t * 3.5,
+            feelerWaveL: feelerL,
+            feelerWaveR: feelerR,
+            silhouetteOnly: true,
+            fillStyle: 'rgba(14, 15, 34, 0.88)',
+            alpha: shadowAlpha,
+          });
+          ctx.restore();
+        }
+
+        ctx.restore(); // end Wall/Bookshelves layer
+
+        // 3. Midground Floorboards & Woven Runner Rug (Parallax 1.0x + Zoom)
+        ctx.save();
+        ctx.translate(WIDTH * 0.5, HEIGHT * 0.45);
+        ctx.scale(zoom, zoom);
+        ctx.translate(-WIDTH * 0.5 - camX, -HEIGHT * 0.45 - camY);
+
+        // Wooden plank floorboards
+        const floorY = 740;
+        const floorGrad = ctx.createLinearGradient(0, floorY, 0, HEIGHT + 120);
+        floorGrad.addColorStop(0, '#4E2F20');
+        floorGrad.addColorStop(0.4, '#3A2116');
+        floorGrad.addColorStop(1, '#1E110C');
+        ctx.fillStyle = floorGrad;
+        ctx.fillRect(-150, floorY, WIDTH + 300, HEIGHT - floorY + 200);
+
+        // Perspective floorboard seams
+        ctx.strokeStyle = 'rgba(14, 8, 6, 0.55)';
+        ctx.lineWidth = 2.2;
+        for (let pi = -3; pi <= 10; pi++) {
+          const topX = 360 + pi * 92;
+          const botX = 360 + pi * 165;
+          ctx.beginPath();
+          ctx.moveTo(topX, floorY);
+          ctx.lineTo(botX, HEIGHT + 120);
+          ctx.stroke();
+        }
+        [785, 845, 920, 1015].forEach((hy) => {
+          ctx.beginPath();
+          ctx.moveTo(-150, hy);
+          ctx.lineTo(WIDTH + 150, hy);
+          ctx.stroke();
+        });
+
+        // Cozy crimson & gold library runner rug (grounded under action)
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(145, 760);
+        ctx.lineTo(620, 760);
+        ctx.lineTo(680, 868);
+        ctx.lineTo(85, 868);
+        ctx.closePath();
+        ctx.fillStyle = '#6E2530';
+        ctx.fill();
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = '#C99649';
+        ctx.stroke();
+        // Inner trim
+        ctx.beginPath();
+        ctx.moveTo(168, 772);
+        ctx.lineTo(598, 772);
+        ctx.lineTo(646, 854);
+        ctx.lineTo(120, 854);
+        ctx.closePath();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = 'rgba(232, 193, 112, 0.55)';
+        ctx.stroke();
+        ctx.restore();
+
+        // Subtle warm bounce glow on floorboards beneath wall disc
+        const floorBounce = ctx.createRadialGradient(discX * 0.9, 770, 10, discX * 0.9, 770, 190);
+        floorBounce.addColorStop(0, 'rgba(251, 191, 36, 0.16)');
+        floorBounce.addColorStop(1, 'rgba(251, 191, 36, 0)');
+        ctx.fillStyle = floorBounce;
+        ctx.fillRect(100, 720, 620, 180);
+
+        ctx.restore(); // end floor layer
+
+        // Helper exposed for volumetric light cone in world space
+        return {
+          drawVolumetricCone: () => {
+            ctx.save();
+            ctx.translate(WIDTH * 0.5, HEIGHT * 0.45);
+            ctx.scale(zoom, zoom);
+            ctx.translate(-WIDTH * 0.5 - camX, -HEIGHT * 0.45 - camY);
+
+            // Transform wall disc from 0.55x parallax space into screen-equivalent world coordinates
+            const wx = (discX - WIDTH * 0.5 - camX * 0.55) + WIDTH * 0.5 + camX;
+            const wy = (discY - HEIGHT * 0.45 - camY * 0.55) + HEIGHT * 0.45 + camY;
+
+            const coneGrad = ctx.createLinearGradient(lampLensX, lampLensY, wx, wy);
+            coneGrad.addColorStop(0, 'rgba(255, 245, 190, 0.46)');
+            coneGrad.addColorStop(0.5, 'rgba(251, 200, 90, 0.20)');
+            coneGrad.addColorStop(1, 'rgba(245, 175, 55, 0.05)');
+
+            ctx.fillStyle = coneGrad;
+            ctx.beginPath();
+            ctx.moveTo(lampLensX, lampLensY - 14);
+            ctx.lineTo(wx, wy - discR * 0.85);
+            ctx.lineTo(wx, wy + discR * 0.85);
+            ctx.lineTo(lampLensX, lampLensY + 14);
+            ctx.closePath();
+            ctx.fill();
+
+            // Optional Beat 4 crisp projection ray lines tying snail feelers -> giant horns
+            if (showRayGuides > 0.01) {
+              ctx.strokeStyle = `rgba(255, 243, 176, ${0.34 * showRayGuides})`;
+              ctx.lineWidth = 2;
+              ctx.setLineDash([7, 7]);
+              ctx.beginPath();
+              ctx.moveTo(lampLensX + 6, lampLensY - 10);
+              ctx.lineTo(wx + shadowCrawl * 92 - 22, wy - discR * 0.62);
+              ctx.moveTo(lampLensX + 8, lampLensY - 4);
+              ctx.lineTo(wx + shadowCrawl * 92 + 52, wy - discR * 0.54);
+              ctx.stroke();
+              ctx.setLineDash([]);
+            }
+
+            ctx.restore();
+          }
+        };
+      }
+
+      function drawReadingDesk(deskX, deskY, w = 240) {
+        ctx.save();
+        ctx.translate(deskX, deskY);
+
+        // Contact shadow
+        ctx.fillStyle = 'rgba(7, 9, 20, 0.5)';
+        ctx.beginPath();
+        ctx.ellipse(w * 0.5, 196, w * 0.54, 16, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Desk legs
+        ctx.fillStyle = '#3D2216';
+        ctx.strokeStyle = '#140B07';
+        ctx.lineWidth = 3.5;
+        [18, w - 34].forEach((lx) => {
+          roundRectPath(ctx, lx, 22, 18, 174, 4);
+          ctx.fill();
+          ctx.stroke();
+        });
+
+        // Desk apron & drawer
+        ctx.fillStyle = '#522E1E';
+        roundRectPath(ctx, 10, 14, w - 20, 38, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#D4A359';
+        ctx.beginPath();
+        ctx.arc(w * 0.5, 33, 5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Desk top slab
+        const topGrad = ctx.createLinearGradient(0, 0, 0, 18);
+        topGrad.addColorStop(0, '#78452C');
+        topGrad.addColorStop(1, '#4C2A1A');
+        ctx.fillStyle = topGrad;
+        roundRectPath(ctx, 0, 0, w, 18, 5);
+        ctx.fill();
+        ctx.stroke();
+
+        // Small closed ledger stacked on desk corner
+        ctx.fillStyle = '#2B5B58';
+        roundRectPath(ctx, 18, -12, 64, 12, 3);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      // --- Dedicated Beat 3 Macro Close-Up of Brass Projector Lens & Tiny Snail ---
+      function drawBeat3MacroLens(u, t) {
+        // Rich dark atmospheric bokeh library backdrop
+        const bgGrad = ctx.createRadialGradient(390, 460, 40, 360, 520, 740);
+        bgGrad.addColorStop(0, '#2C2320');
+        bgGrad.addColorStop(0.55, '#131A30');
+        bgGrad.addColorStop(1, '#080C1A');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+        // Soft out-of-focus bookshelf warmth in background
+        ctx.save();
+        ctx.globalAlpha = 0.28;
+        for (let i = 0; i < 6; i++) {
+          ctx.fillStyle = BOOK_COLORS[i];
+          roundRectPath(ctx, 450 + i * 42, 160 + (i % 2) * 30, 34, 175, 4);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // Macro subtle push-in camera
+        const zoom = lerp(1.0, 1.07, easeInOutCubic(u));
+        ctx.save();
+        ctx.translate(WIDTH * 0.5, 460);
+        ctx.scale(zoom, zoom);
+        ctx.translate(-WIDTH * 0.5, -460);
+
+        // Volumetric golden beam shooting rightward from lens
+        const beamGrad = ctx.createLinearGradient(250, 460, 730, 460);
+        beamGrad.addColorStop(0, 'rgba(255, 245, 190, 0.72)');
+        beamGrad.addColorStop(0.45, 'rgba(251, 191, 36, 0.34)');
+        beamGrad.addColorStop(1, 'rgba(245, 158, 11, 0.04)');
+        ctx.fillStyle = beamGrad;
+        ctx.beginPath();
+        ctx.moveTo(310, 315);
+        ctx.lineTo(750, 175);
+        ctx.lineTo(750, 760);
+        ctx.lineTo(310, 610);
+        ctx.closePath();
+        ctx.fill();
+
+        // Giant Brass Projector Barrel (left side of macro frame)
+        const bodyGrad = ctx.createLinearGradient(0, 220, 0, 700);
+        bodyGrad.addColorStop(0, '#E7BE67');
+        bodyGrad.addColorStop(0.45, '#B27B30');
+        bodyGrad.addColorStop(1, '#5B3A13');
+        ctx.fillStyle = bodyGrad;
+        roundRectPath(ctx, -60, 250, 310, 420, 32);
+        ctx.fill();
+        ctx.lineWidth = 7;
+        ctx.strokeStyle = '#120D09';
+        ctx.stroke();
+
+        // Brass cooling ribs
+        ctx.fillStyle = '#312011';
+        for (let i = 0; i < 4; i++) {
+          roundRectPath(ctx, 25 + i * 34, 300, 18, 220, 9);
+          ctx.fill();
+        }
+
+        // Lens bezel ring
+        ctx.fillStyle = '#9C6824';
+        roundRectPath(ctx, 200, 285, 120, 350, 18);
+        ctx.fill();
+        ctx.stroke();
+
+        // Illuminated glass condenser lens (angled oval)
+        const lensCx = 322;
+        const lensCy = 460;
+        const lensGlow = ctx.createRadialGradient(lensCx - 12, lensCy, 10, lensCx, lensCy, 175);
+        lensGlow.addColorStop(0, '#FFFDF0');
+        lensGlow.addColorStop(0.55, '#FDE68A');
+        lensGlow.addColorStop(0.88, '#F59E0B');
+        lensGlow.addColorStop(1, '#B45309');
+        ctx.fillStyle = lensGlow;
+        ctx.beginPath();
+        ctx.ellipse(lensCx, lensCy, 76, 152, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.lineWidth = 7;
+        ctx.strokeStyle = '#1A110B';
+        ctx.stroke();
+
+        // Glass specular crescent highlights
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+        ctx.lineWidth = 6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.ellipse(lensCx, lensCy, 56, 128, 0, -1.2, -0.35);
+        ctx.stroke();
+
+        // Tiny striped snail perched squarely on the glowing glass lens!
+        const snailCrawl = smoothstep(0.08, 0.92, u);
+        const feelerL = Math.sin(t * 4.5) * 0.45 + 0.15 * Math.cos(t * 9);
+        const feelerR = Math.cos(t * 4.2 + 0.5) * 0.5 + 0.15 * Math.sin(t * 8.5);
+
+        drawSnailBody(ctx, {
+          x: lerp(296, 336, snailCrawl),
+          y: lerp(488, 466, snailCrawl),
+          scale: 2.35,
+          crawlPhase: t * 5.0,
+          feelerWaveL: feelerL,
+          feelerWaveR: feelerR,
+          happy: false,
+        });
+
+        // Foreground warm dust motes catching macro lens glare
+        for (let i = 0; i < 24; i++) {
+          const dm = DUST_MOTES[i];
+          const px = (dm.x + t * dm.vx * 1.4) % WIDTH;
+          const py = 180 + ((dm.y + t * dm.vy * 1.4) % 580);
+          const alpha = 0.25 + 0.35 * Math.sin(t * 2.5 + dm.phase);
+          ctx.fillStyle = `rgba(255, 243, 190, ${alpha.toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(px, py, dm.r * 1.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.restore();
+      }
+
+      // --- Foreground Framing & Atmospheric Dust ---
+      function drawForegroundAtmosphere(camX, camY, t) {
+        // Subtle dark foreground shelf/bookend framing corners (Parallax 1.35x)
+        ctx.save();
+        ctx.translate(-camX * 0.35, -camY * 0.35);
+        ctx.fillStyle = 'rgba(10, 12, 24, 0.55)';
+        ctx.beginPath();
+        ctx.moveTo(-20, 0);
+        ctx.lineTo(54, 0);
+        ctx.lineTo(28, 1280);
+        ctx.lineTo(-20, 1280);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        // Subtle atmospheric dust motes drifting across the room
+        for (const dm of DUST_MOTES) {
+          const px = ((dm.x + t * dm.vx) % WIDTH + WIDTH) % WIDTH;
+          const py = 100 + (((dm.y + t * dm.vy) % 740 + 740) % 740);
+          const a = 0.14 + 0.18 * Math.sin(t * 2.2 + dm.phase);
+          ctx.fillStyle = `rgba(254, 243, 199, ${a.toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(px, py, dm.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Gentle radial dark vignette matching template polish
+        const vig = ctx.createRadialGradient(WIDTH * 0.48, HEIGHT * 0.43, WIDTH * 0.34, WIDTH * 0.5, HEIGHT * 0.5, HEIGHT * 0.72);
+        vig.addColorStop(0, 'rgba(20, 12, 36, 0)');
+        vig.addColorStop(1, 'rgba(10, 8, 22, 0.42)');
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, WIDTH, HEIGHT);
+      }
+
+      // --- Style 1 Caption Renderer (in-scene Canvas2D, x=50..620, y=870..1050) ---
+      // Style 1 caption override: sentence case white, dark narrow outline, 35px at 720 wide,
+      // no bouncing, colored word or opaque bar. Clear on silence and leave the clue unobstructed.
+      function drawCaptions(t) {
+        const active = phrases.find((p) => t >= p.start && t < p.end);
+        if (!active || !active.text) return;
+
+        const text = active.text;
+        const capLeft = 50;
+        const capWidth = 570; // x = 50..620
+        const capCenterX = capLeft + capWidth * 0.5;
+        const capCenterY = 955; // safely centered inside y = 870..1050
+
+        ctx.save();
+        let fontSize = 35;
+        let lines = [text];
+
+        const wrapText = (str, size) => {
+          ctx.font = `750 ${size}px Arial, Helvetica, sans-serif`;
+          if (ctx.measureText(str).width <= capWidth) return [str];
+          const words = str.split(' ');
+          let bestSplit = null;
+          let bestDiff = Infinity;
+          for (let i = 1; i < words.length; i++) {
+            const prevWord = words[i - 1].toLowerCase().replace(/[^a-z]/g, '');
+            const l1 = words.slice(0, i).join(' ');
+            const l2 = words.slice(i).join(' ');
+            const w1 = ctx.measureText(l1).width;
+            const w2 = ctx.measureText(l2).width;
+            if (w1 <= capWidth && w2 <= capWidth) {
+              // Prefer not leaving a hanging article at end of line 1
+              const penalty = HANGING_WORDS.has(prevWord) ? 200 : 0;
+              const diff = Math.abs(w1 - w2) + penalty;
+              if (diff < bestDiff) {
+                bestDiff = diff;
+                bestSplit = [l1, l2];
+              }
+            }
+          }
+          return bestSplit;
+        };
+
+        while (fontSize >= 26) {
+          const res = wrapText(text, fontSize);
+          if (res) {
+            lines = res;
+            break;
+          }
+          fontSize--;
+        }
+
+        ctx.font = `750 ${fontSize}px Arial, Helvetica, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineJoin = 'round';
+        ctx.miterLimit = 2;
+
+        const lineHeight = Math.round(fontSize * 1.24);
+        const startY = capCenterY - ((lines.length - 1) * lineHeight) * 0.5;
+
+        lines.forEach((line, idx) => {
+          const ly = startY + idx * lineHeight;
+
+          // Subtle drop shadow + dark narrow outline (5px stroke behind fill = ~2.5px outer rim)
+          ctx.save();
+          ctx.shadowColor = 'rgba(17, 17, 25, 0.65)';
+          ctx.shadowBlur = 4;
+          ctx.shadowOffsetX = 0;
+          ctx.shadowOffsetY = 3;
+          ctx.strokeStyle = '#17151c';
+          ctx.lineWidth = 5;
+          ctx.strokeText(line, capCenterX, ly);
+          ctx.restore();
+
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillText(line, capCenterX, ly);
+        });
+
+        ctx.restore();
+      }
+
+      // --- Master Deterministic Frame Renderer ---
+      window.renderAtTime = (t) => {
+        const beats = timings.beats;
+        if (!beats || !beats.length) throw new Error('Missing storyboard beats');
+
+        // Clamp t safely and resolve active beat
+        const clampedT = Math.max(0, t);
+        let bIdx = beats.findIndex((b) => clampedT >= b.start && clampedT < b.end);
+        if (bIdx === -1) {
+          bIdx = clampedT < beats[0].start ? 0 : beats.length - 1;
+        }
+        const b = beats[bIdx];
+        const bDur = Math.max(0.1, b.end - b.start);
+        const u = clamp01((clampedT - b.start) / bDur);
+
+        const speaking = (timings.words || []).some((w) => clampedT >= w.start && clampedT <= w.end);
+        const mouthOpen = speaking ? (0.32 + 0.5 * Math.abs(Math.sin(clampedT * 24))) : 0;
+
+        // Clear frame
+        ctx.clearRect(0, 0, WIDTH, HEIGHT);
+
+        // Shared optical snail motion driven smoothly by time & beat
+        const baseFeelerL = Math.sin(clampedT * 4.2) * 0.42;
+        const baseFeelerR = Math.cos(clampedT * 3.8 + 0.4) * 0.48;
+
+        if (bIdx === 2) {
+          // BEAT 3: Macro close-up right on the projector lens revealing the snail
+          drawBeat3MacroLens(u, clampedT);
+          drawForegroundAtmosphere(0, 0, clampedT);
+          drawCaptions(clampedT);
+          return;
+        }
+
+        // Camera & scene config for Beats 1, 2, 4, 5
+        let camX = 0;
+        let camY = 0;
+        let zoom = 1.0;
+
+        let deskX = 28;
+        let deskY = 588;
+        let deskW = 215;
+
+        let lampLocalX = 148;
+        let lampLocalY = -30;
+        let lampAngle = -0.26;
+        let lampScale = 1.0;
+
+        let discX = 485;
+        let discY = 365;
+        let discR = 165;
+
+        let shadowCrawl = 0.0;
+        let feelerL = baseFeelerL;
+        let feelerR = baseFeelerR;
+        let shadowLift = 0.0;
+        let showRayGuides = 0.0;
+
+        if (bIdx === 0) {
+          // BEAT 1: Opening action — librarian enters, sees towering horned shadow, drops books
+          camX = lerp(-42, 16, easeInOutCubic(u));
+          camY = lerp(8, -14, easeInOutCubic(u));
+          zoom = lerp(1.0, 1.07, easeInOutCubic(u));
+          discX = 472;
+          discY = 352;
+          discR = 175;
+          shadowCrawl = lerp(-0.18, 0.08, u);
+          feelerL = Math.sin(clampedT * 3.6) * 0.35;
+          feelerR = Math.cos(clampedT * 3.2) * 0.40;
+        } else if (bIdx === 1) {
+          // BEAT 2: Fearful reaction — trembling behind book, eye-line traces beam to projector
+          camX = lerp(18, -18, easeInOutCubic(u));
+          camY = 12;
+          zoom = lerp(1.10, 1.15, easeOutCubic(u));
+          deskX = 24;
+          deskY = 585;
+          discX = 472;
+          discY = 352;
+          discR = 172;
+          shadowCrawl = 0.08 + Math.sin(clampedT * 2.2) * 0.06;
+        } else if (bIdx === 3) {
+          // BEAT 4: Moving proof — clear two-plane shot showing snail on lens == giant horns on wall
+          camX = 0;
+          camY = 6;
+          zoom = 1.0;
+          deskX = 32;
+          deskY = 592;
+          deskW = 240;
+          lampLocalX = 165;
+          lampLocalY = -36;
+          lampAngle = -0.25;
+          lampScale = 1.18;
+          discX = 505;
+          discY = 358;
+          discR = 176;
+          shadowCrawl = lerp(-0.28, 0.32, easeInOutCubic(u));
+          feelerL = Math.sin(clampedT * 5.8) * 0.65;
+          feelerR = Math.cos(clampedT * 5.1 + 0.5) * 0.68;
+          showRayGuides = smoothstep(0.08, 0.28, u);
+        } else {
+          // BEAT 5: Funny ending — giggling, lifting snail on bookmark out of beam
+          camX = lerp(-16, 4, easeOutCubic(u));
+          camY = 16;
+          zoom = lerp(1.12, 1.18, easeOutCubic(u));
+          deskX = 54;
+          deskY = 592;
+          deskW = 240;
+          lampLocalX = 165;
+          lampLocalY = -36;
+          lampAngle = -0.25;
+          lampScale = 1.16;
+          discX = 498;
+          discY = 355;
+          discR = 172;
+          const liftU = smoothstep(0.28, 0.84, u);
+          shadowLift = liftU;
+          shadowCrawl = 0.14;
+          feelerL = Math.sin(clampedT * 4.2) * 0.38;
+          feelerR = Math.cos(clampedT * 3.9) * 0.42;
+        }
+
+        const lampWorldX = deskX + lampLocalX;
+        const lampWorldY = deskY + lampLocalY;
+        const lensOffsetX = Math.cos(lampAngle) * 44 * lampScale - Math.sin(lampAngle) * (-4) * lampScale;
+        const lensOffsetY = Math.sin(lampAngle) * 44 * lampScale + Math.cos(lampAngle) * (-4) * lampScale;
+        const lampLensX = lampWorldX + lensOffsetX;
+        const lampLensY = lampWorldY + lensOffsetY;
+
+        // Draw Background, Bookshelves, Giant Wall Shadow & Floor
+        const env = drawLibraryRoom(camX, camY, zoom, {
+          discX, discY, discR,
+          lampLensX, lampLensY,
+          shadowCrawl, feelerL, feelerR, shadowLift,
+          showRayGuides,
+          t: clampedT,
+        });
+
+        // World Midground Layer (Desk, Projector, Tiny Snail, Librarian)
+        ctx.save();
+        ctx.translate(WIDTH * 0.5, HEIGHT * 0.45);
+        ctx.scale(zoom, zoom);
+        ctx.translate(-WIDTH * 0.5 - camX, -HEIGHT * 0.45 - camY);
+
+        // Reading Desk & Brass Projector Lamp
+        drawReadingDesk(deskX, deskY, deskW);
+        drawProjectorLamp(lampWorldX, lampWorldY, lampAngle, lampScale, 1.0);
+
+        // Tiny Snail perched on the Projector Lens (visible whenever not yet lifted away!)
+        const snailOnLensAlpha = bIdx === 4 ? clamp01(1 - smoothstep(0.24, 0.34, u)) : 1.0;
+        if (snailOnLensAlpha > 0.01) {
+          const lensScale = bIdx === 3 ? 0.52 : 0.38;
+          const crawlOffset = shadowCrawl * 10;
+          drawSnailBody(ctx, {
+            x: lampLensX - 2 + crawlOffset,
+            y: lampLensY + 4 - crawlOffset * 0.2,
+            scale: lensScale,
+            crawlPhase: clampedT * 4.5,
+            feelerWaveL: feelerL,
+            feelerWaveR: feelerR,
+            alpha: snailOnLensAlpha,
+          });
+        }
+
+        // Character & Beat-Specific Physical Interactions
+        if (bIdx === 0) {
+          // Beat 1: Walk in carrying books -> spot giant shadow -> freeze & drop books
+          const walkEnd = 0.42;
+          const isWalking = u < walkEnd;
+          const charX = isWalking
+            ? lerp(110, 325, easeOutCubic(u / walkEnd))
+            : lerp(325, 310, easeOutCubic((u - walkEnd) / (1 - walkEnd)));
+          const shockPhase = smoothstep(walkEnd - 0.04, walkEnd + 0.16, u);
+          const dropProg = smoothstep(walkEnd + 0.02, walkEnd + 0.36, u);
+
+          drawFloorBooks(charX + 66, 775, dropProg);
+
+          drawLibrarian({
+            x: charX,
+            y: 778,
+            scale: 1.08,
+            facing: 1,
+            walking: isWalking,
+            walkCycle: clampedT * 11,
+            pose: u < walkEnd + 0.04 ? 'carry' : 'shock',
+            headTilt: lerp(0.05, -0.14, shockPhase),
+            lean: lerp(0.04, -0.09, shockPhase),
+            lookX: lerp(0.4, 0.65, shockPhase),
+            lookY: lerp(-0.15, -0.65, shockPhase),
+            mouthOpen,
+            expression: shockPhase > 0.3 ? 'shock' : 'neutral',
+            t: clampedT,
+          });
+        } else if (bIdx === 1) {
+          // Beat 2: Crouched behind book shield, eyes shift from wall shadow down the warm beam
+          const traceBeam = smoothstep(0.42, 0.88, u);
+          const tremble = Math.sin(clampedT * 36) * 2.8 * (1 - traceBeam * 0.5);
+          const lookX = lerp(0.55, -0.75, traceBeam);
+          const lookY = lerp(-0.55, 0.12, traceBeam);
+
+          drawFloorBooks(285, 782, 1.0);
+
+          drawLibrarian({
+            x: 365,
+            y: 780,
+            scale: 1.1,
+            facing: 1,
+            pose: 'shield',
+            tremble,
+            headTilt: lerp(-0.08, 0.06, traceBeam),
+            lean: lerp(-0.05, 0.05, traceBeam),
+            lookX,
+            lookY,
+            mouthOpen,
+            expression: 'fear',
+            t: clampedT,
+          });
+        } else if (bIdx === 3) {
+          // Beat 4: Librarian watching moving proof from right midground, eyes ping-ponging snail <-> shadow
+          const glance = 0.5 + 0.5 * Math.sin(u * Math.PI * 2.0 - Math.PI * 0.5);
+          drawLibrarian({
+            x: 470,
+            y: 782,
+            scale: 1.06,
+            facing: -1, // faces left toward desk/projector, glances up-right toward wall shadow
+            pose: 'watch',
+            headTilt: lerp(0.06, -0.1, glance),
+            lean: -0.06,
+            lookX: lerp(0.65, -0.45, glance),
+            lookY: lerp(-0.1, -0.55, glance),
+            mouthOpen,
+            expression: 'amazed',
+            t: clampedT,
+          });
+        } else {
+          // Beat 5: Funny ending — librarian giggles & lifts snail off lens on bookmark card
+          const liftU = smoothstep(0.28, 0.84, u);
+          const showCardSnail = u >= 0.25;
+
+          drawLibrarian({
+            x: 382,
+            y: 782,
+            scale: 1.12,
+            facing: -1,
+            pose: 'giggleLift',
+            headTilt: lerp(0.05, -0.06, liftU),
+            lean: lerp(-0.05, 0.02, liftU),
+            lookX: 0.48,
+            lookY: lerp(0.15, -0.12, liftU),
+            mouthOpen,
+            expression: 'giggle',
+            t: clampedT,
+            cardSnail: showCardSnail ? {
+              crawlPhase: clampedT * 3.0,
+              feelerWaveL: feelerL,
+              feelerWaveR: feelerR,
+              liftU,
+            } : null,
+          });
+        }
+
+        ctx.restore(); // end midground layer
+
+        // Volumetric Warm Light Cone passing across the room (drawn over desk/midground softly)
+        env.drawVolumetricCone();
+
+        // Foreground framing & dust
+        drawForegroundAtmosphere(camX, camY, clampedT);
+
+        // Timed Scene Captions (Style 1)
+        drawCaptions(clampedT);
+      };
+
+      // Initial deterministic paint at t = 0
+      window.renderAtTime(0);
+    })();
+  </script>
+</body>
+</html>
